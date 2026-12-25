@@ -22,7 +22,7 @@ enum Locomotion { PROCEDURAL, ANIMATION }
 
 @export var gravity: float = 26.0
 @export var body_height_offset: float = 1.1
-@export var locomotion: Locomotion = Locomotion.PROCEDURAL
+@export var locomotion: Locomotion = Locomotion.ANIMATION
 @export var lean_degrees: float = 13.0
 @export var sway_degrees: float = 6.0
 @export var hop_height: float = 0.15
@@ -128,6 +128,26 @@ func _setup_sync() -> void:
 # ------------------------------------------------------------------ visuals
 
 func _setup_visuals() -> void:
+	# The baked-in reference model (Mixamo skeleton + one mesh) is only a
+	# fallback. Replace it with the selected character's rigged GLB, which shares
+	# the same skeleton so the AnimationPlayer clips keep working unchanged.
+	if skeleton != null and is_instance_valid(skeleton):
+		var embedded := skeleton.get_parent()
+		skeleton = null
+		if embedded != null and is_instance_valid(embedded):
+			embedded.free()
+	var idx := 0
+	if loadout != null:
+		idx = clampi(loadout.skin_id, 0, CharacterCatalog.CHARACTERS.size() - 1)
+	var def: Dictionary = CharacterCatalog.CHARACTERS[idx]
+	var scene := load(def["model"]) as PackedScene
+	if scene == null:
+		return
+	var model := scene.instantiate() as Node3D
+	model.name = "CharacterModel"
+	tilt_pivot.add_child(model)
+	skeleton = _find_skeleton(model)
+	_normalize_model(model)
 	var mi := _find_mesh_instance()
 	if mi != null:
 		var base := mi.get_active_material(0) as StandardMaterial3D
@@ -136,16 +156,39 @@ func _setup_visuals() -> void:
 		mat.shader = load("res://assets/shaders/et_skin.gdshader") as Shader
 		if albedo != null:
 			mat.set_shader_parameter("albedo_tex", albedo)
-		var skin_index: int = 0
-		if loadout != null:
-			skin_index = clampi(loadout.skin_id, 0, Consts.SKIN_PRESETS.size() - 1)
-		var preset: Dictionary = Consts.SKIN_PRESETS[skin_index]
-		mat.set_shader_parameter("tint", preset["tint"])
-		mat.set_shader_parameter("rim_color", preset["rim"])
-		mat.set_shader_parameter("rim_strength", float(preset["rim_strength"]))
+		# Each character's colours are already baked in its own texture: keep the
+		# tint neutral and only add the per-character rim glow (future ability colour).
+		mat.set_shader_parameter("tint", Color.WHITE)
+		mat.set_shader_parameter("rim_color", def["rim"])
+		mat.set_shader_parameter("rim_strength", 0.9)
 		mi.material_override = mat
 		_skin_material = mat
 	_apply_accessories()
+	if anim_player != null and skeleton != null:
+		# The imported GLB wraps the armature in a Node3D (e.g. "Skeleton3D2");
+		# the shared clips use "Skeleton3D:mixamorig_*" tracks, so root_node must
+		# be the direct parent of the Skeleton3D node.
+		anim_player.root_node = anim_player.get_path_to(skeleton.get_parent())
+
+
+func _find_skeleton(root: Node) -> Skeleton3D:
+	for c in root.find_children("*", "Skeleton3D", true, false):
+		return c as Skeleton3D
+	return null
+
+
+## Stands the character on the ground: the rigged GLBs are centred on the hips
+## (feet below the origin), so translate the model up until the feet sit at y=0
+## and re-centre it on X/Z. This makes the animated legs actually visible.
+func _normalize_model(model: Node3D) -> void:
+	var mi := _find_mesh_instance()
+	if mi == null:
+		return
+	var to_model := model.global_transform.affine_inverse() * mi.global_transform
+	var aabb: AABB = to_model * mi.get_aabb()
+	var min := aabb.position
+	var size := aabb.size
+	model.position = Vector3(-(min.x + size.x * 0.5), -min.y, -(min.z + size.z * 0.5))
 
 
 func _find_mesh_instance() -> MeshInstance3D:
@@ -160,8 +203,8 @@ func _find_mesh_instance() -> MeshInstance3D:
 func _apply_accessories() -> void:
 	if loadout == null or skeleton == null:
 		return
-	# Bone attachments inherit the model scale (the Meshy rig is authored ~102x
-	# larger): compensate on the item root so items keep metre dimensions.
+	# Bone attachments inherit the model scale; compensate on the item root so the
+	# metre-sized primitives keep their intended dimensions.
 	var skel_scale: float = maxf(skeleton.global_transform.basis.get_scale().x, 0.0001)
 	for raw_id in loadout.accessory_ids:
 		var id := StringName(raw_id)
@@ -180,31 +223,35 @@ func _apply_accessories() -> void:
 
 
 ## Placeholder item geometry built from primitives (see AccessoryCatalog).
-## Bone-local metres: Head = +Y up / -Z forward, Spine2 = +Z behind the back.
+## Bone-local metres: +Y up, +Z forward (the ET faces +Z), -Z behind the back.
+## Offsets are measured from the bone origin: Head sits at the neck (~0.61 m),
+## Spine2 at the upper back (~0.41 m).
 func _build_accessory_node(id: StringName) -> Node3D:
 	var root := Node3D.new()
 	root.name = "Mesh_" + String(id)
 	match id:
 		&"antenna":
-			_part(root, _cylinder(0.008, 0.02, 0.34), Vector3(0.0, 0.22, 0.0))
-			_part(root, _sphere(0.028), Vector3(0.0, 0.40, 0.0))
+			_part(root, _cylinder(0.008, 0.012, 0.30), Vector3(0.0, 0.56, 0.0))
+			_part(root, _sphere(0.030), Vector3(0.0, 0.72, 0.0))
 		&"backpack":
-			_part(root, _box(Vector3(0.26, 0.32, 0.16)), Vector3(0.0, 0.02, 0.2))
+			_part(root, _box(Vector3(0.28, 0.34, 0.16)), Vector3(0.0, 0.02, -0.24))
+			_part(root, _box(Vector3(0.04, 0.30, 0.05)), Vector3(-0.13, 0.02, -0.16))
+			_part(root, _box(Vector3(0.04, 0.30, 0.05)), Vector3(0.13, 0.02, -0.16))
 		&"visor":
-			_part(root, _box(Vector3(0.18, 0.04, 0.05)), Vector3(0.0, 0.03, -0.1))
+			_part(root, _box(Vector3(0.18, 0.05, 0.03)), Vector3(0.0, 0.25, 0.14))
 		&"hat":
-			_part(root, _cylinder(0.085, 0.105, 0.17), Vector3(0.0, 0.24, 0.0))
-			_part(root, _cylinder(0.21, 0.21, 0.025), Vector3(0.0, 0.16, 0.0))
+			_part(root, _cylinder(0.105, 0.105, 0.12), Vector3(0.0, 0.46, 0.0))
+			_part(root, _cylinder(0.20, 0.20, 0.03), Vector3(0.0, 0.40, 0.0))
 		&"glasses":
-			_part(root, _box(Vector3(0.075, 0.06, 0.02)), Vector3(-0.062, 0.07, -0.10))
-			_part(root, _box(Vector3(0.075, 0.06, 0.02)), Vector3(0.062, 0.07, -0.10))
-			_part(root, _box(Vector3(0.05, 0.014, 0.014)), Vector3(0.0, 0.075, -0.10))
+			_part(root, _box(Vector3(0.06, 0.06, 0.015)), Vector3(-0.058, 0.25, 0.14))
+			_part(root, _box(Vector3(0.06, 0.06, 0.015)), Vector3(0.058, 0.25, 0.14))
+			_part(root, _box(Vector3(0.05, 0.014, 0.014)), Vector3(0.0, 0.25, 0.14))
 		&"cape":
-			_part(root, _box(Vector3(0.44, 0.62, 0.03)), Vector3(0.0, -0.2, 0.24))
+			_part(root, _box(Vector3(0.40, 0.55, 0.03)), Vector3(0.0, -0.10, -0.28))
 		&"armor":
-			_part(root, _box(Vector3(0.34, 0.30, 0.11)), Vector3(0.0, 0.02, -0.12))
-			_part(root, _sphere(0.10), Vector3(-0.22, 0.12, 0.0))
-			_part(root, _sphere(0.10), Vector3(0.22, 0.12, 0.0))
+			_part(root, _box(Vector3(0.34, 0.30, 0.12)), Vector3(0.0, 0.0, 0.16))
+			_part(root, _sphere(0.10), Vector3(-0.20, 0.10, 0.05))
+			_part(root, _sphere(0.10), Vector3(0.20, 0.10, 0.05))
 		_:
 			root.free()
 			return null

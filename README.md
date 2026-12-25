@@ -57,12 +57,16 @@ atuais continuam valendo.
   som próprio (`enemy_shot` / `enemy_slash`).
   Ao levar dano, o ET pisca em vermelho e o HUD mostra uma vinheta vermelha + uma seta
   apontando para quem bateu (direção calculada pela câmera; replicada via `hurt_from_x/z`).
+- **4 personagens jogáveis** (Classic / Ash / Toxic / Ember) — cada um com modelo 3D
+  próprio (GLB) rigado no esqueleto Mixamo compartilhado do ET, então as animações
+  idle/corrida/pulo tocam em todos; troque na aba **PERSONAGEM** do menu (a cor de
+  contorno de cada um é a futura cor da habilidade).
+
 - Levar dano pisca o ET em vermelho (skin + luz).
-- Movimentação do ET: por padrão o ET **pula** (hop parabólico com squash/stretch),
-  inclina para frente e balança ao correr, mantendo o clip de idle (não usa o clip de
-  corrida gratuito). Para voltar a usar o clip de corrida, troque `Locomotion` para
-  `ANIMATION` no `player.tscn`; `hop_height`/`hop_hz`/`lean_degrees`/`sway_degrees`
-  ajustam a energia do pulo.
+- Movimentação do ET: por padrão toca o clip de **corrida** (`Locomotion.ANIMATION`, com
+  braços/pernas animados) sobre uma camada procedural de pulo/inclinação/balanço. Troque
+  para `PROCEDURAL` no `player.tscn` se quiser só o glide alienígena;
+  `hop_height`/`hop_hz`/`lean_degrees`/`sway_degrees` ajustam a energia do pulo.
 - Ritmo da horda: onda dura 60 s e o teto/taxa de spawn escala com o tamanho da equipe
   (`0,55 + 0,15 × jogadores`), então solo é bem mais tranquilo que 5 ETs. Inimigos
   nascem no anel de 16–23 m (fora do enquadramento) e já aparecem na posição de spawn.
@@ -168,7 +172,8 @@ tools/             gen_data.ps1 (recursos .tres), gen_icons.ps1 (ícones SVG)
 Incluído: menu com splash-art + aba de personagem, atalho **JOGAR** solo offline, lobby
 host/join/ready (até 5), seed sincronizada, arena procedural determinística com props do
 Nature Pack, ciclo dia/noite sincronizado, câmera ortográfica em -50° com zoom fechado,
-5 ETs com rig animado (skin por shader, 7 itens em `BoneAttachment3D` e escala corrigida),
+4 ETs com rig Mixamo animado (4 modelos GLB próprios compartilhando o mesmo esqueleto +
+animações; 7 itens em `BoneAttachment3D` com posicionamento corrigido),
 horda com escalonamento por onda (soldado/cientista → HAZMAT → drone → APC), auto-attack
 hitscan com projéteis visíveis, flash vermelho ao levar dano, cristais com ímã/XP,
 level-up com 3 cartas (pausa offline, teclas 1/2/3, ícone grande por power-up), HUD estilo survivor (XP/nível, onda +

@@ -300,7 +300,7 @@ func _build_customize_panel() -> Control:
 	color_title.add_theme_constant_override("separation", 6)
 	panel.add_child(color_title)
 	color_title.add_child(UiStyle.icon_rect(UiStyle.icon(&"ui_palette"), 16.0, UiStyle.ACCENT))
-	color_title.add_child(UiStyle.label("COR DO ET", 12, UiStyle.TEXT_DIM))
+	color_title.add_child(UiStyle.label("PERSONAGEM", 12, UiStyle.TEXT_DIM))
 
 	var swatches := HBoxContainer.new()
 	swatches.add_theme_constant_override("separation", 8)
