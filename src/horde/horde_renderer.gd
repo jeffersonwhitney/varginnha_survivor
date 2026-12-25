@@ -5,11 +5,16 @@ extends Node3D
 ## Host: targets are pulled from HordeSim every frame (sync_from_sim).
 ## Clients: targets arrive from snapshots (update_target).
 ## Instance slots are dense (swap-remove) so visible_instance_count == alive.
+## A new row snaps to its first target instead of easing from the origin: enemies
+## always appear at their spawn point (off-screen), never flying across the map.
+## Each archetype may carry a real model scene (EnemyModelData) instead of the
+## placeholder capsule/box.
 
 const SMOOTH_SPEED := 18.0
 
 var _archetypes: Array[EnemyArchetype] = []
 var _mesh_offset: PackedFloat32Array = PackedFloat32Array()
+var _mesh_basis: Array[Basis] = []
 var _mm: Array[MultiMesh] = []
 var _mmi: Array[MultiMeshInstance3D] = []
 var _slot_row: Array[PackedInt32Array] = []
@@ -22,6 +27,7 @@ var _row_by_id: Dictionary = {}
 var _row_id: PackedInt32Array = PackedInt32Array()
 var _row_arch: PackedInt32Array = PackedInt32Array()
 var _row_slot: PackedInt32Array = PackedInt32Array()
+var _row_snapped: PackedByteArray = PackedByteArray()
 var _tx: PackedFloat32Array = PackedFloat32Array()
 var _tz: PackedFloat32Array = PackedFloat32Array()
 var _tyaw: PackedFloat32Array = PackedFloat32Array()
@@ -49,6 +55,7 @@ func setup(archetypes: Array[EnemyArchetype]) -> void:
 	_variant.resize(_row_capacity)
 	_tflash.resize(_row_capacity)
 	_tstate.resize(_row_capacity)
+	_row_snapped.resize(_row_capacity)
 
 	var shader := load("res://assets/shaders/horde_instanced.gdshader") as Shader
 	var rng := RandomNumberGenerator.new()
@@ -59,22 +66,36 @@ func setup(archetypes: Array[EnemyArchetype]) -> void:
 		var mm := MultiMesh.new()
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
-		mm.mesh = a.mesh if a.mesh != null else CapsuleMesh.new()
+		var mesh: Mesh = a.mesh if a.mesh != null else CapsuleMesh.new()
+		# Keep the mesh standing on the ground plane (capsules/boxes are centred).
+		var mesh_basis := Basis.IDENTITY
+		var mesh_y := -mesh.get_aabb().position.y
+		var override_mat: Material = null
+		# Real model dropped in assets/characters/enemies/<id>.<ext>? Height is
+		# normalized to the placeholder mesh height so gameplay sizes keep matching.
+		var model := EnemyModelData.build(a.scene, maxf(mesh.get_aabb().size.y, 0.2), a.color)
+		if not model.is_empty():
+			mesh = model["mesh"]
+			mesh_basis = model["basis"]
+			mesh_y = float(model["y_offset"])
+			override_mat = model["material"]
+		mm.mesh = mesh
 		mm.instance_count = maxi(a.max_instances, 1)
 		mm.visible_instance_count = 0
-		# Keep the mesh standing on the ground plane (capsules/boxes are centred).
-		_mesh_offset.append(-mm.mesh.get_aabb().position.y)
+		_mesh_offset.append(mesh_y)
+		_mesh_basis.append(mesh_basis)
 
-		var mat := ShaderMaterial.new()
-		mat.shader = shader
-		mat.set_shader_parameter("base_color", a.color)
-		mat.set_shader_parameter("bob_amplitude", a.bob_amplitude)
-		mat.set_shader_parameter("bob_speed", a.bob_speed)
+		if override_mat == null:
+			override_mat = ShaderMaterial.new()
+			(override_mat as ShaderMaterial).shader = shader
+			(override_mat as ShaderMaterial).set_shader_parameter("base_color", a.color)
+			(override_mat as ShaderMaterial).set_shader_parameter("bob_amplitude", a.bob_amplitude)
+			(override_mat as ShaderMaterial).set_shader_parameter("bob_speed", a.bob_speed)
 
 		var mmi := MultiMeshInstance3D.new()
 		mmi.name = "Mm_%s" % String(a.id)
 		mmi.multimesh = mm
-		mmi.material_override = mat
+		mmi.material_override = override_mat
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mmi)
 
@@ -115,7 +136,7 @@ func _free_row(row: int) -> void:
 	_row_free.append(row)
 
 
-func add_enemy(enemy_id: int, arch_index: int) -> void:
+func add_enemy(enemy_id: int, arch_index: int, x: float = 0.0, z: float = 0.0, yaw: float = 0.0) -> void:
 	if _row_by_id.has(enemy_id):
 		return
 	if arch_index < 0 or arch_index >= _mm.size():
@@ -132,14 +153,17 @@ func add_enemy(enemy_id: int, arch_index: int) -> void:
 	_row_by_id[enemy_id] = row
 	_slot_row[arch_index][slot] = row
 	_arch_count[arch_index] = slot + 1
-	_tx[row] = 0.0
-	_tz[row] = 0.0
-	_tyaw[row] = 0.0
-	_cx[row] = 0.0
-	_cz[row] = 0.0
-	_cyaw[row] = 0.0
+	# Start exactly at the spawn point: easing from the origin made fresh
+	# enemies streak across the screen.
+	_tx[row] = x
+	_tz[row] = z
+	_tyaw[row] = yaw
+	_cx[row] = x
+	_cz[row] = z
+	_cyaw[row] = yaw
 	_tflash[row] = 0.0
 	_tstate[row] = 1.0
+	_row_snapped[row] = 1
 	_mm[arch_index].visible_instance_count = _arch_count[arch_index]
 	_mmi[arch_index].visible = true
 
@@ -176,6 +200,7 @@ func _copy_row(dst: int, src: int) -> void:
 	_tstate[dst] = _tstate[src]
 	_phase[dst] = _phase[src]
 	_variant[dst] = _variant[src]
+	_row_snapped[dst] = _row_snapped[src]
 
 
 # ------------------------------------------------------------------ target updates
@@ -190,6 +215,11 @@ func update_target(enemy_id: int, x: float, z: float, yaw: float, flags: int) ->
 	_tyaw[row] = yaw
 	_tflash[row] = 1.0 if (flags & 1) != 0 else 0.0
 	_tstate[row] = 0.0 if (flags & 2) != 0 else 1.0
+	if _row_snapped[row] == 0:
+		_cx[row] = x
+		_cz[row] = z
+		_cyaw[row] = yaw
+		_row_snapped[row] = 1
 
 
 ## Host path: pull every live enemy straight from the simulation arrays.
@@ -205,6 +235,11 @@ func sync_from_sim(sim: HordeSim) -> void:
 		_tyaw[row] = sim.yaw_at(i)
 		_tflash[row] = clampf(sim.flash_at(i) / Consts.HIT_FLASH_TIME, 0.0, 1.0)
 		_tstate[row] = 0.0 if (sim.flags_at(i) & 2) != 0 else 1.0
+		if _row_snapped[row] == 0:
+			_cx[row] = p.x
+			_cz[row] = p.z
+			_cyaw[row] = _tyaw[row]
+			_row_snapped[row] = 1
 
 
 func _process(delta: float) -> void:
@@ -215,12 +250,14 @@ func _process(delta: float) -> void:
 			continue
 		var mm := _mm[arch]
 		var slots := _slot_row[arch]
+		var base_basis := _mesh_basis[arch]
+		var y_off := _mesh_offset[arch]
 		for s in used:
 			var row := slots[s]
 			_cx[row] = lerpf(_cx[row], _tx[row], t)
 			_cz[row] = lerpf(_cz[row], _tz[row], t)
 			_cyaw[row] = lerp_angle(_cyaw[row], _tyaw[row], t)
-			mm.set_instance_transform(s, Transform3D(Basis(Vector3.UP, _cyaw[row]), Vector3(_cx[row], _mesh_offset[arch], _cz[row])))
+			mm.set_instance_transform(s, Transform3D(Basis(Vector3.UP, _cyaw[row]) * base_basis, Vector3(_cx[row], y_off, _cz[row])))
 			mm.set_instance_custom_data(s, Color(_tflash[row], _phase[row], _variant[row], _tstate[row]))
 
 

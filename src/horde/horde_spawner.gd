@@ -4,14 +4,16 @@ extends Node
 ## Host-only wave director. Escalates the archetype mix over time:
 ## wave 1 soldiers + white-coat scientists, wave 2 adds yellow HAZMAT,
 ## wave 3 adds patrol drones, wave 4 adds the armoured APC.
+## The whole table (cap + rate) scales with the squad size so a solo ET is not
+## buried under a 5-player wave.
 
-const WAVE_DURATION := 45.0
+const WAVE_DURATION := 60.0
 
 const WAVES := [
-	{"max_alive": 60, "rate": 4.0, "weights": {&"soldier": 0.68, &"scientist": 0.32}},
-	{"max_alive": 110, "rate": 6.0, "weights": {&"soldier": 0.55, &"scientist": 0.25, &"hazmat": 0.20}},
-	{"max_alive": 170, "rate": 8.0, "weights": {&"soldier": 0.45, &"scientist": 0.20, &"hazmat": 0.23, &"drone": 0.12}},
-	{"max_alive": 250, "rate": 10.0, "weights": {&"soldier": 0.42, &"scientist": 0.18, &"hazmat": 0.22, &"drone": 0.16, &"apc": 0.02}},
+	{"max_alive": 45, "rate": 2.5, "weights": {&"soldier": 0.68, &"scientist": 0.32}},
+	{"max_alive": 80, "rate": 4.0, "weights": {&"soldier": 0.55, &"scientist": 0.25, &"hazmat": 0.20}},
+	{"max_alive": 130, "rate": 6.0, "weights": {&"soldier": 0.45, &"scientist": 0.20, &"hazmat": 0.23, &"drone": 0.12}},
+	{"max_alive": 190, "rate": 8.0, "weights": {&"soldier": 0.42, &"scientist": 0.18, &"hazmat": 0.22, &"drone": 0.16, &"apc": 0.02}},
 ]
 
 var wave: int = 1
@@ -42,14 +44,15 @@ func tick(dt: float, alive: int, players: PackedVector3Array, spawn_cb: Callable
 	time_left = WAVE_DURATION - fmod(_elapsed, WAVE_DURATION)
 	progress = clampf(1.0 - time_left / WAVE_DURATION, 0.0, 1.0)
 
-	var max_alive: int = w["max_alive"]
 	if players.is_empty():
 		return
+	var squad := clampf(0.55 + 0.15 * float(players.size()), 0.55, 1.35)
+	var max_alive: int = int(round(float(w["max_alive"]) * squad))
 	if alive >= max_alive:
 		_spawn_accum = minf(_spawn_accum, 1.0)
 		return
 
-	_spawn_accum += dt * float(w["rate"])
+	_spawn_accum += dt * float(w["rate"]) * squad
 	while _spawn_accum >= 1.0 and alive < max_alive:
 		_spawn_accum -= 1.0
 		var arch := _pick_archetype(w["weights"])

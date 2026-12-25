@@ -9,6 +9,10 @@ enum Tier { SOLDIER, SCIENTIST, HAZMAT, DRONE, VEHICLE }
 @export var id: StringName = &"soldier"
 @export var tier: Tier = Tier.SOLDIER
 @export var mesh: Mesh
+## Optional real model (static mesh, no skin). When empty, HordeManager looks for
+## assets/characters/enemies/<id>.glb|.gltf|.fbx|.tscn and uses it instead of the
+## placeholder `mesh` (height is normalized to the placeholder's height).
+@export var scene: PackedScene
 @export var max_hp: float = 20.0
 @export var move_speed: float = 2.8
 @export var damage: float = 8.0

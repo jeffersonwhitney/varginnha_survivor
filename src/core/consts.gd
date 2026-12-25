@@ -48,8 +48,8 @@ const SEPARATION_RADIUS := 0.9
 const SEPARATION_WEIGHT := 0.55
 const SEPARATION_MAX_NEIGHBORS := 8
 const HORDE_LOD_DISTANCE := 50.0
-const HORDE_SPAWN_RING_MIN := 18.0
-const HORDE_SPAWN_RING_MAX := 26.0
+const HORDE_SPAWN_RING_MIN := 16.0
+const HORDE_SPAWN_RING_MAX := 23.0
 const HIT_FLASH_TIME := 0.15
 
 # ---------------------------------------------------------------- crystals

@@ -179,8 +179,8 @@ func _apply_game_over() -> void:
 
 # ------------------------------------------------------------------ NetworkManager callbacks
 
-func on_horde_spawn(enemy_id: int, arch_index: int) -> void:
-	horde.on_net_spawn(enemy_id, arch_index)
+func on_horde_spawn(enemy_id: int, arch_index: int, x: float, z: float) -> void:
+	horde.on_net_spawn(enemy_id, arch_index, x, z)
 
 
 func on_horde_despawn(enemy_id: int, _by_peer: int) -> void:

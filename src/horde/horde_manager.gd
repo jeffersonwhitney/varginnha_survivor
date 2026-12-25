@@ -5,6 +5,9 @@ extends Node3D
 
 signal enemy_killed(enemy_id: int, archetype_id: StringName, world_pos: Vector3)
 
+const ENEMY_MODEL_DIR := "res://assets/characters/enemies/"
+const ENEMY_MODEL_EXTS := [".glb", ".gltf", ".fbx", ".tscn"]
+
 var sim: HordeSim = null
 var renderer: HordeRenderer = null
 var spawner: HordeSpawner = null
@@ -57,6 +60,23 @@ func _load_archetypes() -> void:
 			_archetypes.append(res)
 	# Stable order on every peer: archetype indices travel over the network.
 	_archetypes.sort_custom(_sort_archetypes)
+	_attach_enemy_models()
+
+
+## Drop-in models: assets/characters/enemies/<archetype id>.<ext> replaces the
+## placeholder capsule/box on every peer (same files -> same look).
+func _attach_enemy_models() -> void:
+	for archetype in _archetypes:
+		if archetype.scene != null:
+			continue
+		for ext in ENEMY_MODEL_EXTS:
+			var path: String = ENEMY_MODEL_DIR + String(archetype.id) + String(ext)
+			if not ResourceLoader.exists(path):
+				continue
+			var res: Resource = load(path)
+			if res is PackedScene:
+				archetype.scene = res as PackedScene
+			break
 
 
 func _sort_archetypes(a: EnemyArchetype, b: EnemyArchetype) -> bool:
@@ -143,8 +163,8 @@ func spawn_enemy(arch_index: int, pos: Vector3) -> int:
 	var enemy_id := sim.add(arch_index, pos)
 	if enemy_id < 0:
 		return -1
-	renderer.add_enemy(enemy_id, arch_index)
-	NetworkManager.broadcast_horde_spawn(enemy_id, arch_index)
+	renderer.add_enemy(enemy_id, arch_index, pos.x, pos.z)
+	NetworkManager.broadcast_horde_spawn(enemy_id, arch_index, pos)
 	return enemy_id
 
 
@@ -217,8 +237,8 @@ func _build_snapshot() -> PackedByteArray:
 
 # ------------------------------------------------------------------ client callbacks (called by the arena)
 
-func on_net_spawn(enemy_id: int, arch_index: int) -> void:
-	renderer.add_enemy(enemy_id, arch_index)
+func on_net_spawn(enemy_id: int, arch_index: int, x: float, z: float) -> void:
+	renderer.add_enemy(enemy_id, arch_index, x, z)
 
 
 func on_net_despawn(enemy_id: int) -> void:

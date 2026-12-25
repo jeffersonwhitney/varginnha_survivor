@@ -363,16 +363,16 @@ func _s2c_upgrade_applied(target_peer: int, upgrade_index: int) -> void:
 
 # ------------------------------------------------------------------ horde transport (host -> clients)
 
-func broadcast_horde_spawn(enemy_id: int, archetype_index: int) -> void:
+func broadcast_horde_spawn(enemy_id: int, archetype_index: int, pos: Vector3) -> void:
 	if is_host() and is_online():
-		rpc("_s2c_horde_spawn", enemy_id, archetype_index)
+		rpc("_s2c_horde_spawn", enemy_id, archetype_index, pos.x, pos.z)
 
 
 @rpc("authority", "call_remote", "reliable", Consts.CH_EVENT)
-func _s2c_horde_spawn(enemy_id: int, archetype_index: int) -> void:
+func _s2c_horde_spawn(enemy_id: int, archetype_index: int, x: float, z: float) -> void:
 	var arena := _run_node(&"on_horde_spawn")
 	if arena != null:
-		arena.on_horde_spawn(enemy_id, archetype_index)
+		arena.on_horde_spawn(enemy_id, archetype_index, x, z)
 
 
 func broadcast_horde_despawn(enemy_id: int, by_peer: int) -> void:
