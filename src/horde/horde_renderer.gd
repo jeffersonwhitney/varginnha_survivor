@@ -176,31 +176,17 @@ func remove_enemy(enemy_id: int) -> void:
 	var slot := _row_slot[row]
 	var last_slot := _arch_count[arch] - 1
 	if slot != last_slot:
+		# Dense swap-remove inside the archetype's instance list: the last row
+		# slides into the freed slot and keeps its own row/state (copying rows
+		# around and freeing the target row left two enemies sharing one row,
+		# which made them blink between two positions).
 		var moved_row := _slot_row[arch][last_slot]
-		_copy_row(row, moved_row)
 		_slot_row[arch][slot] = moved_row
-		_row_by_id[_row_id[moved_row]] = row
+		_row_slot[moved_row] = slot
 	_arch_count[arch] = last_slot
 	_mm[arch].visible_instance_count = last_slot
 	_row_by_id.erase(enemy_id)
 	_free_row(row)
-
-
-func _copy_row(dst: int, src: int) -> void:
-	_row_id[dst] = _row_id[src]
-	_row_arch[dst] = _row_arch[src]
-	_row_slot[dst] = _row_slot[src]
-	_tx[dst] = _tx[src]
-	_tz[dst] = _tz[src]
-	_tyaw[dst] = _tyaw[src]
-	_cx[dst] = _cx[src]
-	_cz[dst] = _cz[src]
-	_cyaw[dst] = _cyaw[src]
-	_tflash[dst] = _tflash[src]
-	_tstate[dst] = _tstate[src]
-	_phase[dst] = _phase[src]
-	_variant[dst] = _variant[src]
-	_row_snapped[dst] = _row_snapped[src]
 
 
 # ------------------------------------------------------------------ target updates

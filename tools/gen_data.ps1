@@ -15,7 +15,7 @@ function Write-File([string]$relativePath, [string]$content) {
 
 # ------------------------------------------------------------------ enemies
 $enemies = @(
-    @{ id = 'soldier';   tier = 0; mesh = 'CapsuleMesh'; meshProps = "radius = 0.32`nheight = 1.75"; hp = 20.0;  speed = 2.8; dmg = 8.0;  interval = 1.0; range = 1.6; radius = 0.4;  armor = 0.0;  xp = 3;  green = 0.60; blue = 0.04; wave = 1; max = 96; color = '0.34, 0.37, 0.31, 1' },
+    @{ id = 'soldier';   tier = 0; mesh = 'CapsuleMesh'; meshProps = "radius = 0.32`nheight = 1.75"; hp = 20.0;  speed = 2.6; dmg = 4.0;  interval = 2.4; range = 8.0; radius = 0.4;  armor = 0.0;  xp = 3;  green = 0.60; blue = 0.04; wave = 1; max = 96; color = '0.34, 0.37, 0.31, 1' },
     @{ id = 'scientist'; tier = 1; mesh = 'CapsuleMesh'; meshProps = "radius = 0.30`nheight = 1.70"; hp = 14.0;  speed = 3.2; dmg = 5.0;  interval = 0.9; range = 1.5; radius = 0.38; armor = 0.0;  xp = 3;  green = 0.60; blue = 0.05; wave = 1; max = 64; color = '0.86, 0.87, 0.85, 1' },
     @{ id = 'hazmat';    tier = 2; mesh = 'CapsuleMesh'; meshProps = "radius = 0.38`nheight = 1.85"; hp = 45.0;  speed = 2.2; dmg = 12.0; interval = 1.1; range = 1.7; radius = 0.46; armor = 0.20; xp = 6;  green = 0.70; blue = 0.10; wave = 2; max = 64; color = '0.92, 0.80, 0.18, 1' },
     @{ id = 'drone';     tier = 3; mesh = 'BoxMesh';     meshProps = "size = Vector3(0.70, 0.32, 0.70)"; hp = 30.0; speed = 5.0; dmg = 6.0;  interval = 0.8; range = 6.0; radius = 0.45; armor = 0.05; xp = 8;  green = 0.65; blue = 0.12; wave = 3; max = 32; color = '0.22, 0.42, 0.48, 1' },

@@ -37,12 +37,14 @@ func _ready() -> void:
 		{"t": 2.9, "name": "level up pauses offline + cards open", "fn": _step_level_up},
 		{"t": 3.5, "name": "pick every queued card -> unpaused", "fn": _step_pick_cards},
 		{"t": 4.1, "name": "projectile fx pipeline", "fn": _step_fx},
-		{"t": 4.7, "name": "kill local ET -> capture", "fn": _step_kill},
-		{"t": 5.4, "name": "game over overlay + paused + horde stopped", "fn": _step_game_over},
-		{"t": 6.0, "name": "retry match", "fn": _step_retry},
-		{"t": 7.0, "name": "fresh arena, new seed, unpaused", "fn": _step_retry_check},
-		{"t": 7.6, "name": "leave to menu", "fn": _step_leave},
-		{"t": 8.4, "name": "menu restored, unpaused", "fn": _step_final},
+		{"t": 4.3, "name": "spawn soldier next to the local ET", "fn": _step_enemy_attack_spawn},
+		{"t": 4.9, "name": "sim enemy attack -> damage + enemy shot fx", "fn": _step_enemy_attack_check},
+		{"t": 5.4, "name": "kill local ET -> capture", "fn": _step_kill},
+		{"t": 6.0, "name": "game over overlay + paused + horde stopped", "fn": _step_game_over},
+		{"t": 6.6, "name": "retry match", "fn": _step_retry},
+		{"t": 7.6, "name": "fresh arena, new seed, unpaused", "fn": _step_retry_check},
+		{"t": 8.2, "name": "leave to menu", "fn": _step_leave},
+		{"t": 9.0, "name": "menu restored, unpaused", "fn": _step_final},
 	]
 
 
@@ -117,6 +119,35 @@ func _step_renderer_snap(label: String) -> void:
 	var positions := renderer.get_display_positions()
 	var ok := positions.size() == 1 and absf(positions[0].x - 20.0) < 0.01 and absf(positions[0].z + 6.0) < 0.01
 	_check(label, ok, "pos=%s archetypes=%d" % [str(positions[0]) if positions.size() > 0 else "none", archetypes.size()])
+
+	# Swap-remove regression: killing a middle enemy then spawning another must
+	# never leave two ids on the same row (that made enemies blink side to side).
+	renderer.add_enemy(2, 0, 26.0, 4.0)
+	renderer.add_enemy(3, 0, -18.0, 9.0)
+	renderer.remove_enemy(2)
+	renderer.add_enemy(4, 0, 12.0, -14.0)
+	var used_rows: Dictionary = {}
+	var unique := true
+	for id in [1, 3, 4]:
+		var r: int = renderer._row_by_id.get(id, -1)
+		if r < 0 or used_rows.has(r):
+			unique = false
+		used_rows[r] = true
+	for freed in renderer._row_free:
+		if used_rows.has(freed):
+			unique = false
+	var slots_ok := true
+	for s in renderer._arch_count[0]:
+		var r2: int = renderer._slot_row[0][s]
+		if renderer._row_slot[r2] != s:
+			slots_ok = false
+	var after := renderer.get_display_positions()
+	var moved_ok := false
+	for p in after:
+		if absf(p.x + 18.0) < 0.01 and absf(p.z - 9.0) < 0.01:
+			moved_ok = true
+	_check("renderer swap-remove keeps rows unique", unique and slots_ok and moved_ok and after.size() == 3 and renderer._arch_count[0] == 3,
+		"live_rows=%s free=%s slots_ok=%s moved_ok=%s shown=%d" % [str(used_rows.keys()), str(renderer._row_free), str(slots_ok), str(moved_ok), after.size()])
 	renderer.queue_free()
 
 
@@ -220,6 +251,46 @@ func _step_fx(label: String) -> void:
 		EventBus.enemy_attacked.emit(local.global_position + Vector3(1.2, 0.0, 0.6), local.global_position, soldier_index)
 	var spawned := fx.spawn_count() - before
 	_check(label, spawned >= 5 and fx.debug_active() > 0, "spawned=%d active=%d drone=%d soldier=%d" % [spawned, fx.debug_active(), drone_index, soldier_index])
+
+
+var _attack_fx_before: int = 0
+var _attack_damaged_before: int = 0
+var _attack_hp_before: float = 0.0
+
+
+## End-to-end: a real simulated attack (soldier spawned 3 m away, inside its
+## 8 m range) must hurt the ET and produce the enemy shot FX on its own.
+func _step_enemy_attack_spawn(_label: String) -> void:
+	var arena := _arena()
+	if arena == null:
+		return
+	var local: Node = arena.get_local_player()
+	var horde: Node = arena.get_horde()
+	var soldier_index := -1
+	for i in 8:
+		var archetype: EnemyArchetype = horde.archetype_at(i)
+		if archetype == null:
+			break
+		if archetype.id == &"soldier":
+			soldier_index = i
+	if soldier_index < 0:
+		return
+	_attack_fx_before = arena.get_fx().spawn_count()
+	_attack_damaged_before = _damaged_events
+	_attack_hp_before = float(local.hp)
+	var from: Vector3 = local.global_position + Vector3(3.0, 0.0, 0.0)
+	horde.spawn_enemy(soldier_index, from)
+
+
+func _step_enemy_attack_check(label: String) -> void:
+	var arena := _arena()
+	if arena == null:
+		return
+	var local: Node = arena.get_local_player()
+	var fx_grew: int = arena.get_fx().spawn_count() - _attack_fx_before
+	var damaged: int = _damaged_events - _attack_damaged_before
+	var hurt: bool = float(local.hp) < _attack_hp_before
+	_check(label, damaged >= 1 and hurt and fx_grew >= 1, "damaged=%d hurt=%s fx=%d hp=%.0f serial=%d" % [damaged, str(hurt), fx_grew, local.hp, int(local.hurt_serial)])
 
 
 func _step_kill(_label: String) -> void:

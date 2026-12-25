@@ -10,6 +10,7 @@ const RATE := 22050
 
 const IDS: Array[StringName] = [
 	&"shoot_pulse", &"shoot_arc", &"shoot_plasma", &"hit", &"kill", &"hurt",
+	&"enemy_shot", &"enemy_slash",
 	&"crystal", &"crystal_blue", &"level_up", &"upgrade_pick", &"wave_start",
 	&"player_down", &"game_over", &"ui_click", &"ui_hover", &"ambience",
 ]
@@ -29,6 +30,10 @@ static func make(id: StringName) -> AudioStreamWAV:
 			return _kill()
 		&"hurt":
 			return _hurt()
+		&"enemy_shot":
+			return _enemy_shot()
+		&"enemy_slash":
+			return _enemy_slash()
 		&"crystal":
 			return _crystal()
 		&"crystal_blue":
@@ -183,6 +188,23 @@ static func _hurt() -> AudioStreamWAV:
 	_tone(buf, 0.0, 0.28, 200.0, 62.0, 0.46, 1.4, 1)
 	_tone(buf, 0.0, 0.24, 100.0, 48.0, 0.34, 1.6, 2)
 	_noise(buf, 0.0, 0.22, 0.30, 1.6, 0.16, 71)
+	return _to_wav(buf)
+
+
+## Enemy rifle shot: lower and duller than the ET pulse rifle so both read apart.
+static func _enemy_shot() -> AudioStreamWAV:
+	var buf := _buf(0.16)
+	_tone(buf, 0.0, 0.15, 820.0, 235.0, 0.42, 2.2, 1)
+	_tone(buf, 0.0, 0.12, 410.0, 150.0, 0.24, 2.0, 2)
+	_noise(buf, 0.0, 0.045, 0.24, 2.2, 0.85, 131)
+	return _to_wav(buf)
+
+
+## Enemy melee swing: short band-limited whoosh.
+static func _enemy_slash() -> AudioStreamWAV:
+	var buf := _buf(0.15)
+	_noise(buf, 0.0, 0.14, 0.36, 1.8, 0.76, 137, 0.02)
+	_tone(buf, 0.0, 0.10, 300.0, 120.0, 0.22, 2.4, 3)
 	return _to_wav(buf)
 
 

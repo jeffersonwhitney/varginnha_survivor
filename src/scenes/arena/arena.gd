@@ -118,6 +118,7 @@ func _on_enemy_attacked(origin: Vector3, target: Vector3, archetype_index: int) 
 			_:
 				pass
 	_fx.spawn_enemy_attack(origin, target, ranged, color)
+	AudioManager.play(&"enemy_shot" if ranged else &"enemy_slash", -9.0, 0.10)
 
 
 func _setup_ui(cfg: MatchConfig) -> void:

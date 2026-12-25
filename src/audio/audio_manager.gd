@@ -17,6 +17,7 @@ const BUSES := ["SFX", "Ambience"]
 const THROTTLE_MS := {
 	&"shoot_pulse": 55, &"shoot_arc": 60, &"shoot_plasma": 70,
 	&"hit": 45, &"kill": 45, &"hurt": 200, &"crystal": 45, &"crystal_blue": 60,
+	&"enemy_shot": 70, &"enemy_slash": 90,
 	&"ui_hover": 40, &"ui_click": 30,
 }
 

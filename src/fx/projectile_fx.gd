@@ -113,16 +113,16 @@ func spawn_enemy_attack(origin: Vector3, target: Vector3, ranged: bool, color: C
 		if _caps.size() < CAPSULE_CAPACITY:
 			_caps.append({
 				"style": Style.BOLT, "from": from, "dir": dir, "dist": dist,
-				"speed": 34.0, "trail": 1.3, "age": 0.0, "color": color, "radius": 0.9,
+				"speed": 30.0, "trail": 1.6, "age": 0.0, "color": color, "radius": 1.05,
 			})
 		return
 	# Melee: quick slash from the enemy towards the victim + impact burst.
 	if _caps.size() < CAPSULE_CAPACITY:
 		_caps.append({
-			"style": Style.ARC, "from": from, "dir": dir, "dist": minf(dist, 1.4),
-			"age": 0.0, "life": 0.09, "color": color, "radius": 0.7,
+			"style": Style.ARC, "from": from, "dir": dir, "dist": minf(dist, 1.5),
+			"age": 0.0, "life": 0.14, "color": color, "radius": 0.95,
 		})
-	_spawn_burst(to, color, 0.22, 0.62, 0.12)
+	_spawn_burst(to, color, 0.24, 0.74, 0.14)
 
 
 func _spawn_arc(from: Vector3, dir: Vector3, dist: float, color: Color) -> void:
