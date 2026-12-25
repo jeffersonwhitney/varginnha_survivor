@@ -38,6 +38,7 @@ const PLAYER_ANIM_IDLE := 0
 const PLAYER_ANIM_RUN := 1
 const PLAYER_DOWN_TIME := 3.0
 const PLAYER_DOWN_REVIVE_RATIO := 0.5
+const PLAYER_HURT_FLASH_TIME := 0.22
 
 # ---------------------------------------------------------------- horde
 const HORDE_MAX_ALIVE := 250
@@ -65,7 +66,10 @@ const DATA_UPGRADES_DIR := "res://data/upgrades/"
 const DATA_WEAPONS_DIR := "res://data/weapons/"
 
 const WEAPON_IDS := [&"pulse_rifle", &"arc_emitter", &"plasma_orb"]
-const ACCESSORY_IDS := [&"", &"antenna", &"backpack", &"visor"]
+# Index = wire value (0 = none). Only append: existing indices must never move.
+const ACCESSORY_IDS := [
+	&"", &"antenna", &"backpack", &"visor", &"hat", &"glasses", &"cape", &"armor",
+]
 
 # Skin presets selected by LoadoutConfig.skin_id.
 const SKIN_PRESETS := [

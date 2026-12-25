@@ -58,9 +58,9 @@ bob_speed = 6.0
 
 # ------------------------------------------------------------------ weapons
 $weapons = @(
-    @{ id = 'pulse_rifle'; name = 'Pulse Rifle'; dmg = 12.0; cd = 0.35; range = 12.0; pierce = 0; splash = 0.0 },
-    @{ id = 'arc_emitter'; name = 'Arc Emitter'; dmg = 9.0;  cd = 0.50; range = 8.5;  pierce = 2; splash = 0.0 },
-    @{ id = 'plasma_orb';  name = 'Plasma Orb';  dmg = 26.0; cd = 1.20; range = 10.0; pierce = 0; splash = 2.5 }
+    @{ id = 'pulse_rifle'; name = 'Pulse Rifle'; dmg = 12.0; cd = 0.35; range = 12.0; pierce = 0; splash = 0.0; fx = 0; fxColor = '1.0, 0.62, 0.18, 1'; fxSpeed = 70.0 },
+    @{ id = 'arc_emitter'; name = 'Arc Emitter'; dmg = 9.0;  cd = 0.50; range = 8.5;  pierce = 2; splash = 0.0; fx = 1; fxColor = '0.35, 1.0, 0.65, 1'; fxSpeed = 0.0 },
+    @{ id = 'plasma_orb';  name = 'Plasma Orb';  dmg = 26.0; cd = 1.20; range = 10.0; pierce = 0; splash = 2.5; fx = 2; fxColor = '0.55, 0.45, 1.0, 1'; fxSpeed = 26.0 }
 )
 foreach ($w in $weapons) {
     $content = @"
@@ -78,6 +78,9 @@ attack_range = $($w.range)
 pierce = $($w.pierce)
 splash_radius = $($w.splash)
 splash_ratio = 0.6
+fx_style = $($w.fx)
+fx_color = Color($($w.fxColor))
+fx_speed = $($w.fxSpeed)
 "@
     Write-File "data/weapons/$($w.id).tres" $content
 }

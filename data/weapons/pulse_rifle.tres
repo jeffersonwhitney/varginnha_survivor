@@ -12,3 +12,6 @@ attack_range = 12
 pierce = 0
 splash_radius = 0
 splash_ratio = 0.6
+fx_style = 0
+fx_color = Color(1.0, 0.62, 0.18, 1)
+fx_speed = 70
