@@ -456,6 +456,34 @@ func _s2c_shot(bytes: PackedByteArray) -> void:
 	EventBus.shot_fired.emit(origin, target, weapon_id)
 
 
+## Cosmetic enemy attack: 9 bytes (u8 archetype index + 4 quantized positions) on
+## the unreliable state channel. Host emits EventBus.enemy_attacked locally;
+## clients get this RPC and emit the same signal.
+func broadcast_enemy_attack(origin: Vector3, target: Vector3, archetype_index: int) -> void:
+	if not is_host() or not is_online():
+		return
+	var half := Consts.ARENA_HALF_EXTENT
+	var buf := PackedByteArray()
+	buf.resize(9)
+	buf.encode_u8(0, clampi(archetype_index, 0, 255))
+	buf.encode_u16(1, NetProtocol.world_to_q(origin.x, half))
+	buf.encode_u16(3, NetProtocol.world_to_q(origin.z, half))
+	buf.encode_u16(5, NetProtocol.world_to_q(target.x, half))
+	buf.encode_u16(7, NetProtocol.world_to_q(target.z, half))
+	rpc("_s2c_enemy_attack", buf)
+
+
+@rpc("authority", "call_remote", "unreliable", Consts.CH_STATE)
+func _s2c_enemy_attack(bytes: PackedByteArray) -> void:
+	if bytes.size() < 9:
+		return
+	var half := Consts.ARENA_HALF_EXTENT
+	var arch := bytes.decode_u8(0)
+	var origin := Vector3(NetProtocol.q_to_world(bytes.decode_u16(1), half), 1.0, NetProtocol.q_to_world(bytes.decode_u16(3), half))
+	var target := Vector3(NetProtocol.q_to_world(bytes.decode_u16(5), half), 0.95, NetProtocol.q_to_world(bytes.decode_u16(7), half))
+	EventBus.enemy_attacked.emit(origin, target, arch)
+
+
 ## Host decided the squad was captured (solo down or every ET downed at once).
 func broadcast_game_over() -> void:
 	if not is_host():

@@ -7,6 +7,7 @@ extends CharacterBody3D
 const SYNC_PROPERTIES := [
 	".:position", ".:rotation", ".:anim_state",
 	".:hp", ".:max_hp", ".:level", ".:xp", ".:xp_to_next", ".:hurt_serial",
+	".:hurt_from_x", ".:hurt_from_z",
 ]
 
 const LIGHT_COLOR := Color(0.55, 1.0, 0.72)
@@ -36,6 +37,9 @@ var xp_to_next: int = 10
 var anim_state: int = Consts.PLAYER_ANIM_IDLE
 ## Bumped by the host on every hit; every peer turns the change into a red flash.
 var hurt_serial: int = 0
+## Where the last hit came from (replicated so clients can point at the attacker).
+var hurt_from_x: float = 0.0
+var hurt_from_z: float = 0.0
 
 # ------------------------------------------------------------ identity / runtime
 var peer_id: int = 1
@@ -381,6 +385,7 @@ func _update_hurt(delta: float) -> void:
 		_hurt_timer = Consts.PLAYER_HURT_FLASH_TIME
 		if is_local():
 			AudioManager.play(&"hurt", -4.0, 0.05)
+			EventBus.player_damaged.emit(peer_id, Vector3(hurt_from_x, 0.0, hurt_from_z))
 	_hurt_timer = maxf(0.0, _hurt_timer - delta)
 	var k := clampf(_hurt_timer / Consts.PLAYER_HURT_FLASH_TIME, 0.0, 1.0)
 	if hp <= 0.001:
@@ -455,11 +460,14 @@ func apply_upgrade_index(index: int) -> void:
 	NetworkManager.broadcast_upgrade_applied(peer_id, index)
 
 
-func take_damage(amount: float) -> void:
+func take_damage(amount: float, from_pos: Vector3 = Vector3.ZERO) -> void:
 	if not is_host() or _down_timer > 0.0 or amount <= 0.0:
 		return
 	var dmg := amount * (1.0 - clampf(stats.armor, 0.0, 0.85))
 	hp = maxf(0.0, hp - dmg)
+	if from_pos != Vector3.ZERO:
+		hurt_from_x = from_pos.x
+		hurt_from_z = from_pos.z
 	hurt_serial += 1
 	if hp <= 0.0:
 		_down_timer = Consts.PLAYER_DOWN_TIME

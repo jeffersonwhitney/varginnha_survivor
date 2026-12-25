@@ -24,6 +24,7 @@ var _horde_label: Label = null
 var _upgrade_box: HBoxContainer = null
 var _minimap: Minimap = null
 var _nameplates: Nameplates = null
+var _damage_indicator: DamageIndicator = null
 var _sound_button: Button = null
 var _sound_restore: float = 1.0
 var _last_wave: int = -1
@@ -48,6 +49,11 @@ func setup(arena: Node, cfg: MatchConfig) -> void:
 	root.add_child(_nameplates)
 	_nameplates.setup(_arena)
 
+	_damage_indicator = DamageIndicator.new()
+	_damage_indicator.name = "DamageIndicator"
+	root.add_child(_damage_indicator)
+	_damage_indicator.setup(_arena)
+
 	_build_cards(root, cfg)
 	_build_wave_status(root)
 	_build_level_panel(root)
@@ -56,7 +62,16 @@ func setup(arena: Node, cfg: MatchConfig) -> void:
 	_build_build_panel(root)
 
 	EventBus.upgrade_applied.connect(_on_upgrade_applied)
+	EventBus.player_damaged.connect(_on_player_damaged)
 	_refresh_sound_icon()
+
+
+## Red pulse + direction arrow whenever the local ET takes damage.
+func _on_player_damaged(player_peer: int, from_pos: Vector3) -> void:
+	if player_peer != NetworkManager.local_id():
+		return
+	if _damage_indicator != null:
+		_damage_indicator.add_hit(from_pos)
 
 
 # ------------------------------------------------------------------ top-left: ET cards

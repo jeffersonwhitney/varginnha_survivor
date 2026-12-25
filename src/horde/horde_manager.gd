@@ -146,10 +146,19 @@ func _process(_delta: float) -> void:
 func _apply_melee_damage() -> void:
 	for i in sim.damage_count:
 		var idx := sim.damage_player[i]
-		if idx >= 0 and idx < _players.size():
-			var p: Node = _players[idx]
-			if p != null and p.has_method("take_damage"):
-				p.take_damage(sim.damage_amount[i])
+		if idx < 0 or idx >= _players.size():
+			continue
+		var p: Node = _players[idx]
+		if p == null or not p.has_method("take_damage"):
+			continue
+		var source: Vector3 = sim.damage_from[i]
+		var arch_index: int = sim.damage_arch[i]
+		var target_pos: Vector3 = (p as Node3D).global_position
+		p.take_damage(sim.damage_amount[i], source)
+		# Visual feedback: every hit gets a projectile (ranged) or a slash (melee)
+		# from the attacker, locally and on the clients (9-byte RPC).
+		EventBus.enemy_attacked.emit(source, target_pos, arch_index)
+		NetworkManager.broadcast_enemy_attack(source, target_pos, arch_index)
 	sim.clear_damage()
 
 

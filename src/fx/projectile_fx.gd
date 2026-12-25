@@ -97,6 +97,34 @@ func spawn_shot(origin: Vector3, target: Vector3, weapon_id: StringName) -> void
 				})
 
 
+## Enemy attack feedback: red bolt for ranged archetypes (drone, APC), short
+## slash for melee ones. Called through EventBus.enemy_attacked on every peer.
+func spawn_enemy_attack(origin: Vector3, target: Vector3, ranged: bool, color: Color) -> void:
+	var from := Vector3(origin.x, 1.0, origin.z)
+	var to := Vector3(target.x, 0.95, target.z)
+	var delta := to - from
+	var dist := delta.length()
+	if dist < 0.05 or dist > 48.0:
+		return
+	var dir := delta / dist
+	_spawn_count += 1
+	_spawn_burst(from + dir * 0.25, color, 0.16, 0.38, 0.07)
+	if ranged:
+		if _caps.size() < CAPSULE_CAPACITY:
+			_caps.append({
+				"style": Style.BOLT, "from": from, "dir": dir, "dist": dist,
+				"speed": 34.0, "trail": 1.3, "age": 0.0, "color": color, "radius": 0.9,
+			})
+		return
+	# Melee: quick slash from the enemy towards the victim + impact burst.
+	if _caps.size() < CAPSULE_CAPACITY:
+		_caps.append({
+			"style": Style.ARC, "from": from, "dir": dir, "dist": minf(dist, 1.4),
+			"age": 0.0, "life": 0.09, "color": color, "radius": 0.7,
+		})
+	_spawn_burst(to, color, 0.22, 0.62, 0.12)
+
+
 func _spawn_arc(from: Vector3, dir: Vector3, dist: float, color: Color) -> void:
 	var perp := dir.cross(Vector3.UP)
 	if perp.length_squared() < 0.001:

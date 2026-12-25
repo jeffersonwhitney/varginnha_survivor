@@ -19,11 +19,14 @@ var _game_over_stats: Dictionary = {}
 var _game_over_count: int = 0
 var _paused_after_xp: bool = false
 var _picked_cards: int = 0
+var _damaged_events: int = 0
+var _damaged_from: Vector3 = Vector3.ZERO
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	EventBus.game_over.connect(_on_game_over)
+	EventBus.player_damaged.connect(_on_player_damaged)
 	_steps = [
 		{"t": 0.6, "name": "menu built with splash", "fn": _step_menu},
 		{"t": 0.9, "name": "renderer snaps new enemies to their spawn point", "fn": _step_renderer_snap},
@@ -46,6 +49,13 @@ func _ready() -> void:
 func _on_game_over(stats: Dictionary) -> void:
 	_game_over_count += 1
 	_game_over_stats = stats
+
+
+func _on_player_damaged(player_peer: int, from_pos: Vector3) -> void:
+	if player_peer != NetworkManager.local_id():
+		return
+	_damaged_events += 1
+	_damaged_from = from_pos
 
 
 func _process(delta: float) -> void:
@@ -130,7 +140,8 @@ func _step_hit(_label: String) -> void:
 	if arena == null:
 		return
 	var local: Node = arena.get_local_player()
-	local.take_damage(5.0)
+	# Attacker 10 m away so the HUD damage indicator has a real direction.
+	local.take_damage(5.0, Vector3(8.0, 0.0, -6.0))
 
 
 func _step_hit_check(label: String) -> void:
@@ -141,7 +152,12 @@ func _step_hit_check(label: String) -> void:
 	var hurt_param := -1.0
 	if local._skin_material != null:
 		hurt_param = float(local._skin_material.get_shader_parameter("hurt"))
-	_check(label, int(local.hurt_serial) == 1 and local.hp < local.max_hp and hurt_param > 0.0, "serial=%d hp=%.0f hurt=%.2f" % [int(local.hurt_serial), local.hp, hurt_param])
+	var hud := arena.get_node_or_null("Hud")
+	var indicator: DamageIndicator = hud._damage_indicator if hud != null else null
+	var indicator_ok: bool = indicator != null and indicator.visible and indicator._hits.size() > 0
+	var from_ok := absf(_damaged_from.x - 8.0) < 0.01 and absf(_damaged_from.z + 6.0) < 0.01
+	_check(label, int(local.hurt_serial) == 1 and local.hp < local.max_hp and hurt_param > 0.0 and _damaged_events == 1 and from_ok and indicator_ok,
+		"serial=%d hp=%.0f hurt=%.2f damaged=%d from=%s indicator=%s" % [int(local.hurt_serial), local.hp, hurt_param, _damaged_events, str(_damaged_from), str(indicator_ok)])
 
 
 func _step_level_up(_label: String) -> void:
@@ -185,7 +201,25 @@ func _step_fx(label: String) -> void:
 	EventBus.shot_fired.emit(from, from + Vector3(5.0, 0.0, 2.0), &"pulse_rifle")
 	EventBus.shot_fired.emit(from, from + Vector3(-6.0, 0.0, 1.0), &"plasma_orb")
 	EventBus.shot_fired.emit(from, from + Vector3(1.0, 0.0, 7.0), &"arc_emitter")
-	_check(label, fx.spawn_count() >= before + 3 and fx.debug_active() > 0, "spawned=%d active=%d" % [fx.spawn_count(), fx.debug_active()])
+	# Enemy attacks: ranged (drone, index 1 in sorted order) + melee (soldier).
+	var horde: Node = arena.get_horde()
+	var drone_index := -1
+	var soldier_index := -1
+	for i in 8:
+		var archetype: EnemyArchetype = horde.archetype_at(i)
+		if archetype == null:
+			break
+		if archetype.id == &"drone":
+			drone_index = i
+		elif archetype.id == &"soldier":
+			soldier_index = i
+	var enemy_from: Vector3 = local.global_position + Vector3(-7.0, 0.0, 4.0)
+	if drone_index >= 0:
+		EventBus.enemy_attacked.emit(enemy_from, local.global_position, drone_index)
+	if soldier_index >= 0:
+		EventBus.enemy_attacked.emit(local.global_position + Vector3(1.2, 0.0, 0.6), local.global_position, soldier_index)
+	var spawned := fx.spawn_count() - before
+	_check(label, spawned >= 5 and fx.debug_active() > 0, "spawned=%d active=%d drone=%d soldier=%d" % [spawned, fx.debug_active(), drone_index, soldier_index])
 
 
 func _step_kill(_label: String) -> void:

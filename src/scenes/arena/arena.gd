@@ -98,6 +98,26 @@ func _setup_fx() -> void:
 	_fx.name = "ProjectileFx"
 	add_child(_fx)
 	EventBus.shot_fired.connect(_fx.spawn_shot)
+	EventBus.enemy_attacked.connect(_on_enemy_attacked)
+
+
+## Enemy attack visual: ranged archetypes (attack_range > 2 m: drone, APC) fire
+## a red bolt, melee ones show a quick slash. Cosmetic only.
+func _on_enemy_attacked(origin: Vector3, target: Vector3, archetype_index: int) -> void:
+	if _fx == null:
+		return
+	var archetype: EnemyArchetype = horde.archetype_at(archetype_index)
+	var ranged := archetype != null and archetype.attack_range > 2.0
+	var color := Color(1.0, 0.30, 0.22)
+	if archetype != null:
+		match archetype.tier:
+			EnemyArchetype.Tier.DRONE:
+				color = Color(1.0, 0.42, 0.22)
+			EnemyArchetype.Tier.VEHICLE:
+				color = Color(1.0, 0.56, 0.18)
+			_:
+				pass
+	_fx.spawn_enemy_attack(origin, target, ranged, color)
 
 
 func _setup_ui(cfg: MatchConfig) -> void:

@@ -50,6 +50,10 @@ atuais continuam valendo.
 | Escolher carta | clique ou `1` / `2` / `3` | o level-up pausa o jogo no offline |
 
 - Ataques são automáticos; os projéteis são visíveis (traçantes, arco e orbe).
+- **Ataques dos inimigos são visíveis:** arquétipos de alcance (> 2 m: drone e APC)
+  disparam um projétil vermelho; soldado/cientista/HAZMAT mostram um golpe curto.
+  Ao levar dano, o ET pisca em vermelho e o HUD mostra uma vinheta vermelha + uma seta
+  apontando para quem bateu (direção calculada pela câmera; replicada via `hurt_from_x/z`).
 - Levar dano pisca o ET em vermelho (skin + luz).
 - Movimentação do ET: por padrão o ET **flutua** (glide alienígena: clip de idle + hop,
   inclinação para frente e balanço procedurais). Para voltar a usar o clip de corrida,
@@ -108,7 +112,7 @@ Resultados medidos nesta máquina (Slice 0.5):
 |---|---|
 | `bench_horde` (250 inimigos, 15 Hz) | **1,9–2,7 ms/passo** (varia com a carga da máquina; orçamento 2 ms) |
 | Snapshot da horda | 2006 bytes → **19,6 KB/s por cliente** a 10 Hz |
-| `solo_smoke` | **RESULT: OK** — 11/11 checks (menu, snap de spawn no renderer, arena, flash de dano, pausa no level-up, FX, captura, retry, volta ao menu) |
+| `solo_smoke` | **RESULT: OK** — 11/11 checks (menu, snap de spawn no renderer, arena, flash de dano + seta de direção, pausa no level-up, FX de tiro e de ataque inimigo, captura, retry, volta ao menu) |
 | `net_smoke` host vs cliente | mesmo seed, mesma contagem de inimigos e cristais nos dois lados (`RESULT: OK`, sem warnings) |
 | Level-up online | 40 XP no ET remoto → 2 ofertas → cliente escolhe → host aplica → broadcast |
 
@@ -142,7 +146,8 @@ tools/             gen_data.ps1 (recursos .tres), gen_icons.ps1 (ícones SVG)
 | Snapshot horda host → clientes | 2 | `unreliable` | 10 Hz | 6 B + 8 B/inimigo |
 | Snapshot cristais | 2 | `unreliable` | 5 Hz | 2 B + 7 B/cristal |
 | Traçante de disparo (cosmético) | 2 | `unreliable` | por tiro | 9 B (arma + 4 posições quantizadas) |
-| Estado dos ETs (5× `MultiplayerSynchronizer`) | 0 | reliable | 30 Hz | pos/rot/anim/hp/nível/xp/hurt_serial |
+| Ataque inimigo (cosmético) | 2 | `unreliable` | por golpe | 9 B (arquétipo + 4 posições quantizadas) |
+| Estado dos ETs (5× `MultiplayerSynchronizer`) | 0 | reliable | 30 Hz | pos/rot/anim/hp/nível/xp/hurt_serial/hurt_from |
 | Eventos (spawn/morte/level-up/upgrade/captura) | 3 | `reliable` | burst | 4–40 B (spawn leva id + arquétipo + x/z) |
 
 - Host autoritativo: spawn, HP, dano, drops, XP, level-up, estado crítico dos ETs e a

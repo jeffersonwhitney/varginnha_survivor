@@ -15,6 +15,10 @@ var death_archetypes: PackedInt32Array = PackedInt32Array()
 var damage_count: int = 0
 var damage_player: PackedInt32Array = PackedInt32Array()
 var damage_amount: PackedFloat32Array = PackedFloat32Array()
+## Attacker position + archetype per pending hit (drives the visible enemy
+## attack FX and the "where did this damage come from" HUD indicator).
+var damage_from: PackedVector3Array = PackedVector3Array()
+var damage_arch: PackedInt32Array = PackedInt32Array()
 var last_hit_pos: Vector3 = Vector3.ZERO
 
 var _capacity: int = Consts.HORDE_CAPACITY
@@ -84,6 +88,8 @@ func setup(archetypes: Array[EnemyArchetype]) -> void:
 	death_archetypes.resize(_capacity)
 	damage_player.resize(_capacity)
 	damage_amount.resize(_capacity)
+	damage_from.resize(_capacity)
+	damage_arch.resize(_capacity)
 
 
 func clear() -> void:
@@ -247,6 +253,8 @@ func step(dt: float, players: PackedVector3Array) -> void:
 				_attack_cd[i] = _a_interval[arch]
 				damage_player[damage_count] = best
 				damage_amount[damage_count] = _a_damage[arch]
+				damage_from[damage_count] = p
+				damage_arch[damage_count] = arch
 				damage_count += 1
 		else:
 			var m2 := mx * mx + mz * mz
