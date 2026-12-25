@@ -50,17 +50,19 @@ atuais continuam valendo.
 | Escolher carta | clique ou `1` / `2` / `3` | o level-up pausa o jogo no offline |
 
 - Ataques são automáticos; os projéteis são visíveis (traçantes, arco e orbe).
-- **Ataques dos inimigos são visíveis:** o **soldado é fuzileiro** (para a 8 m e atira:
-  4 de dano a cada 2,4 s — projétil vermelho/laranja visível), assim como o **drone**
-  (6 m) e o **APC** (3,2 m); cientista e HAZMAT continuam corpo-a-corpo e mostram um
-  golpe curto. Cada ataque tem som próprio (`enemy_shot` / `enemy_slash`).
+- **Ataques dos inimigos são visíveis e dão para desviar:** o **soldado é fuzileiro**
+  (para a 8 m e atira), assim como o **drone** (6 m) e o **APC** (3,2 m); cientista e
+  HAZMAT continuam corpo-a-corpo com golpe curto. O projétil inimigo **viaja** (13 m/s)
+  e só causa dano ao chegar em você — se você sair da frente, ele erra. Cada ataque tem
+  som próprio (`enemy_shot` / `enemy_slash`).
   Ao levar dano, o ET pisca em vermelho e o HUD mostra uma vinheta vermelha + uma seta
   apontando para quem bateu (direção calculada pela câmera; replicada via `hurt_from_x/z`).
 - Levar dano pisca o ET em vermelho (skin + luz).
-- Movimentação do ET: por padrão o ET **flutua** (glide alienígena: clip de idle + hop,
-  inclinação para frente e balanço procedurais). Para voltar a usar o clip de corrida,
-  troque `Locomotion` para `ANIMATION` no `player.tscn` (o clip toca com leve camada
-  procedural e velocidade ajustada).
+- Movimentação do ET: por padrão o ET **pula** (hop parabólico com squash/stretch),
+  inclina para frente e balança ao correr, mantendo o clip de idle (não usa o clip de
+  corrida gratuito). Para voltar a usar o clip de corrida, troque `Locomotion` para
+  `ANIMATION` no `player.tscn`; `hop_height`/`hop_hz`/`lean_degrees`/`sway_degrees`
+  ajustam a energia do pulo.
 - Ritmo da horda: onda dura 60 s e o teto/taxa de spawn escala com o tamanho da equipe
   (`0,55 + 0,15 × jogadores`), então solo é bem mais tranquilo que 5 ETs. Inimigos
   nascem no anel de 16–23 m (fora do enquadramento) e já aparecem na posição de spawn.
@@ -169,7 +171,7 @@ Nature Pack, ciclo dia/noite sincronizado, câmera ortográfica em -50° com zoo
 5 ETs com rig animado (skin por shader, 7 itens em `BoneAttachment3D` e escala corrigida),
 horda com escalonamento por onda (soldado/cientista → HAZMAT → drone → APC), auto-attack
 hitscan com projéteis visíveis, flash vermelho ao levar dano, cristais com ímã/XP,
-level-up com 3 cartas (pausa offline, teclas 1/2/3), HUD estilo survivor (XP/nível, onda +
+level-up com 3 cartas (pausa offline, teclas 1/2/3, ícone grande por power-up), HUD estilo survivor (XP/nível, onda +
 barra da horda, abates, cards com avatar, nameplates no mundo, atalhos, build em ícones),
 pausa com mixer de áudio, tela de captura com retry/menu, pacote de SFX procedural e
 pacote de 37 ícones SVG.

@@ -64,8 +64,12 @@ func _draw() -> void:
 	var strongest := 0.0
 	for hit in _hits:
 		strongest = maxf(strongest, float(hit["t"]) / LIFETIME)
-	_draw_pulse(strongest)
-	var center := size * 0.5
+	# Draw against the viewport rect, never the control rect: the Control is
+	# full-rect anchored but was resolving to a 0x0 rect on some layouts, which
+	# pinned the whole indicator to the top-left corner.
+	var vp := get_viewport_rect().size
+	_draw_pulse(strongest, vp)
+	var center := vp * 0.5
 	for hit in _hits:
 		if not bool(hit["has_dir"]):
 			continue
@@ -86,11 +90,11 @@ func _draw() -> void:
 		]), Color(1.0, 0.34, 0.24, 0.95 * k))
 
 
-func _draw_pulse(strength: float) -> void:
+func _draw_pulse(strength: float, vp: Vector2) -> void:
 	for b in PULSE_BANDS:
 		var alpha: float = PULSE_ALPHA * strength * (1.0 - float(b) / float(PULSE_BANDS))
 		var inset := float(b) * PULSE_BAND_WIDTH
-		var rect := Rect2(Vector2(inset, inset), size - Vector2(inset, inset) * 2.0)
+		var rect := Rect2(Vector2(inset, inset), vp - Vector2(inset, inset) * 2.0)
 		if rect.size.x <= PULSE_BAND_WIDTH or rect.size.y <= PULSE_BAND_WIDTH:
 			break
 		draw_rect(rect, Color(1.0, 0.12, 0.08, alpha), false, PULSE_BAND_WIDTH)

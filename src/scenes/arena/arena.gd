@@ -107,7 +107,7 @@ func _on_enemy_attacked(origin: Vector3, target: Vector3, archetype_index: int) 
 	if _fx == null:
 		return
 	var archetype: EnemyArchetype = horde.archetype_at(archetype_index)
-	var ranged := archetype != null and archetype.attack_range > 2.0
+	var ranged := archetype != null and archetype.attack_range > Consts.ENEMY_RANGED_MIN_RANGE
 	var color := Color(1.0, 0.30, 0.22)
 	if archetype != null:
 		match archetype.tier:

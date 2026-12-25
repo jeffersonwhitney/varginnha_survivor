@@ -144,6 +144,13 @@ func _process(_delta: float) -> void:
 
 
 func _apply_melee_damage() -> void:
+	# 1) ranged shots fired this step -> visible bolt (host local + clients).
+	for i in sim.fired_count:
+		EventBus.enemy_attacked.emit(sim.fired_from[i], sim.fired_target[i], sim.fired_arch[i])
+		NetworkManager.broadcast_enemy_attack(sim.fired_from[i], sim.fired_target[i], sim.fired_arch[i])
+	sim.clear_fired()
+
+	# 2) landed hits (melee instant + projectiles that reached their target).
 	for i in sim.damage_count:
 		var idx := sim.damage_player[i]
 		if idx < 0 or idx >= _players.size():
@@ -155,10 +162,6 @@ func _apply_melee_damage() -> void:
 		var arch_index: int = sim.damage_arch[i]
 		var target_pos: Vector3 = (p as Node3D).global_position
 		p.take_damage(sim.damage_amount[i], source)
-		# Visual feedback: every hit gets a projectile (ranged) or a slash (melee)
-		# from the attacker, locally and on the clients (9-byte RPC).
-		EventBus.enemy_attacked.emit(source, target_pos, arch_index)
-		NetworkManager.broadcast_enemy_attack(source, target_pos, arch_index)
 	sim.clear_damage()
 
 

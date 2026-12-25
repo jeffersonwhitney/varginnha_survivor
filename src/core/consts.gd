@@ -50,6 +50,10 @@ const SEPARATION_MAX_NEIGHBORS := 8
 const HORDE_LOD_DISTANCE := 50.0
 const HORDE_SPAWN_RING_MIN := 16.0
 const HORDE_SPAWN_RING_MAX := 23.0
+# Enemy projectiles (host simulates travel; clients render the bolt cosmetically).
+const ENEMY_PROJ_SPEED := 13.0
+const ENEMY_PROJ_HIT_RADIUS := 0.65
+const ENEMY_RANGED_MIN_RANGE := 2.5
 const HIT_FLASH_TIME := 0.15
 
 # ---------------------------------------------------------------- crystals

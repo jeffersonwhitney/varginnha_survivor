@@ -113,7 +113,8 @@ func spawn_enemy_attack(origin: Vector3, target: Vector3, ranged: bool, color: C
 		if _caps.size() < CAPSULE_CAPACITY:
 			_caps.append({
 				"style": Style.BOLT, "from": from, "dir": dir, "dist": dist,
-				"speed": 30.0, "trail": 1.6, "age": 0.0, "color": color, "radius": 1.05,
+				"speed": Consts.ENEMY_PROJ_SPEED, "trail": 1.4, "age": 0.0,
+				"color": color, "radius": 1.1, "impact": true,
 			})
 		return
 	# Melee: quick slash from the enemy towards the victim + impact burst.
@@ -190,6 +191,10 @@ func _update_capsules(delta: float) -> void:
 			else:
 				var dir: Vector3 = e["dir"]
 				var from: Vector3 = e["from"]
+				if travelled >= dist and not bool(e.get("impacted", false)):
+					e["impacted"] = true
+					if bool(e.get("impact", false)):
+						_spawn_burst(from + dir * dist, e["color"], 0.22, 0.60, 0.12)
 				var head_t: float = minf(travelled, dist)
 				var tail_t: float = maxf(0.0, head_t - trail)
 				var head: Vector3 = from + dir * head_t

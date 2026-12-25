@@ -21,6 +21,23 @@ var damage_from: PackedVector3Array = PackedVector3Array()
 var damage_arch: PackedInt32Array = PackedInt32Array()
 var last_hit_pos: Vector3 = Vector3.ZERO
 
+# In-flight enemy projectiles (host only): a ranged enemy fires a visible bolt
+# that only deals damage when it reaches the player, so dodging is possible.
+const PROJ_CAPACITY := 128
+var projectile_count: int = 0
+var fired_count: int = 0
+var fired_from: PackedVector3Array = PackedVector3Array()
+var fired_target: PackedVector3Array = PackedVector3Array()
+var fired_arch: PackedInt32Array = PackedInt32Array()
+
+var _proj_from: PackedVector3Array = PackedVector3Array()
+var _proj_dir: PackedVector3Array = PackedVector3Array()
+var _proj_dist: PackedFloat32Array = PackedFloat32Array()
+var _proj_travelled: PackedFloat32Array = PackedFloat32Array()
+var _proj_damage: PackedFloat32Array = PackedFloat32Array()
+var _proj_player: PackedInt32Array = PackedInt32Array()
+var _proj_arch: PackedInt32Array = PackedInt32Array()
+
 var _capacity: int = Consts.HORDE_CAPACITY
 var _next_id: int = 1
 var _archetypes: Array[EnemyArchetype] = []
@@ -91,11 +108,24 @@ func setup(archetypes: Array[EnemyArchetype]) -> void:
 	damage_from.resize(_capacity)
 	damage_arch.resize(_capacity)
 
+	fired_from.resize(_capacity)
+	fired_target.resize(_capacity)
+	fired_arch.resize(_capacity)
+	_proj_from.resize(PROJ_CAPACITY)
+	_proj_dir.resize(PROJ_CAPACITY)
+	_proj_dist.resize(PROJ_CAPACITY)
+	_proj_travelled.resize(PROJ_CAPACITY)
+	_proj_damage.resize(PROJ_CAPACITY)
+	_proj_player.resize(PROJ_CAPACITY)
+	_proj_arch.resize(PROJ_CAPACITY)
+
 
 func clear() -> void:
 	count = 0
 	death_count = 0
 	damage_count = 0
+	fired_count = 0
+	projectile_count = 0
 
 
 func add(arch_index: int, pos: Vector3) -> int:
@@ -149,6 +179,10 @@ func clear_damage() -> void:
 	damage_count = 0
 
 
+func clear_fired() -> void:
+	fired_count = 0
+
+
 func clear_deaths() -> void:
 	death_count = 0
 
@@ -157,8 +191,11 @@ func clear_deaths() -> void:
 
 func step(dt: float, players: PackedVector3Array) -> void:
 	damage_count = 0
+	fired_count = 0
 	var n := count
 	if n == 0 or players.is_empty():
+		if projectile_count > 0:
+			_update_projectiles(dt, players)
 		return
 	_rebuild_grid()
 
@@ -251,11 +288,16 @@ func step(dt: float, players: PackedVector3Array) -> void:
 			_attack_cd[i] -= dt
 			if _attack_cd[i] <= 0.0:
 				_attack_cd[i] = _a_interval[arch]
-				damage_player[damage_count] = best
-				damage_amount[damage_count] = _a_damage[arch]
-				damage_from[damage_count] = p
-				damage_arch[damage_count] = arch
-				damage_count += 1
+				if atk_range > Consts.ENEMY_RANGED_MIN_RANGE:
+					# Ranged: launch a projectile that travels and only hits on
+					# arrival (dodgeable). Melee enemies hit instantly below.
+					_launch_projectile(p, target, best, arch)
+				else:
+					damage_player[damage_count] = best
+					damage_amount[damage_count] = _a_damage[arch]
+					damage_from[damage_count] = p
+					damage_arch[damage_count] = arch
+					damage_count += 1
 		else:
 			var m2 := mx * mx + mz * mz
 			if m2 > 0.000001:
@@ -275,6 +317,61 @@ func step(dt: float, players: PackedVector3Array) -> void:
 			fl = maxf(0.0, fl - dt)
 			_flash[i] = fl
 		_flags[i] = (1 if fl > 0.0 else 0) | (2 if dist <= atk_range else 0)
+
+	# Advance the in-flight projectiles and apply damage on arrival.
+	_update_projectiles(dt, players)
+
+
+func _launch_projectile(from: Vector3, target: Vector3, player_idx: int, arch: int) -> void:
+	if projectile_count >= PROJ_CAPACITY or fired_count >= fired_from.size():
+		return
+	var delta := target - from
+	var dist := delta.length()
+	if dist < 0.001:
+		return
+	var j := projectile_count
+	projectile_count += 1
+	_proj_from[j] = from
+	_proj_dir[j] = delta / dist
+	_proj_dist[j] = dist
+	_proj_travelled[j] = 0.0
+	_proj_damage[j] = _a_damage[arch]
+	_proj_player[j] = player_idx
+	_proj_arch[j] = arch
+	fired_from[fired_count] = from
+	fired_target[fired_count] = target
+	fired_arch[fired_count] = arch
+	fired_count += 1
+
+
+func _update_projectiles(dt: float, players: PackedVector3Array) -> void:
+	var i := projectile_count - 1
+	while i >= 0:
+		_proj_travelled[i] += Consts.ENEMY_PROJ_SPEED * dt
+		var pos := _proj_from[i] + _proj_dir[i] * minf(_proj_travelled[i], _proj_dist[i])
+		var target_idx := _proj_player[i]
+		var arrived := _proj_travelled[i] >= _proj_dist[i]
+		var hit := target_idx >= 0 and target_idx < players.size() \
+			and pos.distance_squared_to(players[target_idx]) <= Consts.ENEMY_PROJ_HIT_RADIUS * Consts.ENEMY_PROJ_HIT_RADIUS
+		if hit and damage_count < damage_from.size():
+			damage_player[damage_count] = target_idx
+			damage_amount[damage_count] = _proj_damage[i]
+			# Point the HUD at the shooter, not the impact point.
+			damage_from[damage_count] = _proj_from[i]
+			damage_arch[damage_count] = _proj_arch[i]
+			damage_count += 1
+		if hit or arrived:
+			var last := projectile_count - 1
+			if i != last:
+				_proj_from[i] = _proj_from[last]
+				_proj_dir[i] = _proj_dir[last]
+				_proj_dist[i] = _proj_dist[last]
+				_proj_travelled[i] = _proj_travelled[last]
+				_proj_damage[i] = _proj_damage[last]
+				_proj_player[i] = _proj_player[last]
+				_proj_arch[i] = _proj_arch[last]
+			projectile_count = last
+		i -= 1
 
 
 func _rebuild_grid() -> void:

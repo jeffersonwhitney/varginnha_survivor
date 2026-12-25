@@ -114,10 +114,11 @@ func _build_card(def: UpgradeDef, index: int, slot: int) -> Control:
 	top.add_child(UiStyle.label(str(slot), 12, UiStyle.TEXT_DIM))
 
 	var icon_wrap := CenterContainer.new()
-	icon_wrap.custom_minimum_size = Vector2(0.0, 78.0)
+	icon_wrap.custom_minimum_size = Vector2(0.0, 120.0)
 	icon_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	box.add_child(icon_wrap)
-	icon_wrap.add_child(UiStyle.icon_rect(UiStyle.icon(StringName(String(def.id))), 66.0, color))
+	# Big, readable power-up icon (the SVG is authored at 64px and scales crisply).
+	icon_wrap.add_child(UiStyle.icon_rect(UiStyle.icon(StringName(String(def.id))), 108.0, color))
 
 	var header := UiStyle.label(def.title, 17, color)
 	header.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

@@ -23,10 +23,10 @@ enum Locomotion { PROCEDURAL, ANIMATION }
 @export var gravity: float = 26.0
 @export var body_height_offset: float = 1.1
 @export var locomotion: Locomotion = Locomotion.PROCEDURAL
-@export var lean_degrees: float = 11.0
-@export var sway_degrees: float = 4.0
-@export var hop_height: float = 0.06
-@export var hop_hz: float = 3.2
+@export var lean_degrees: float = 13.0
+@export var sway_degrees: float = 6.0
+@export var hop_height: float = 0.15
+@export var hop_hz: float = 2.7
 
 # ------------------------------------------------------------ replicated state
 var hp: float = Consts.PLAYER_MAX_HP
@@ -368,12 +368,26 @@ func _update_locomotion(delta: float) -> void:
 	_bob_time += delta * hop_hz * (0.45 + 0.55 * _move_blend)
 	if tilt_pivot == null:
 		return
-	var hop := maxf(sin(_bob_time * TAU), 0.0) * hop_height * _move_blend
+	# Parabolic hop (ground -> peak -> ground -> brief contact) so it reads as a
+	# real jump instead of a stiff glide.
+	var cycle := fposmod(_bob_time, 1.0)
+	var hop := 0.0
+	if cycle < 0.55:
+		hop = sin(cycle / 0.55 * PI)
+	hop *= hop_height * _move_blend
+	var hop_norm := hop / maxf(hop_height, 0.001)
 	tilt_pivot.global_position = _smoothed_pos + Vector3(0.0, hop, 0.0)
 	tilt_pivot.rotation = Vector3(
 		deg_to_rad(lean_degrees) * _move_blend,
 		_smoothed_yaw,
 		sin(_bob_time * PI) * deg_to_rad(sway_degrees) * _move_blend)
+	# Squash on landing / stretch at the peak so the body keeps some life.
+	if _move_blend > 0.02:
+		var sy := 1.0 + 0.09 * hop_norm - 0.07 * (1.0 - hop_norm)
+		var sxz := 1.0 - 0.05 * hop_norm
+		tilt_pivot.scale = Vector3(sxz, sy, sxz)
+	else:
+		tilt_pivot.scale = Vector3.ONE
 
 
 ## Red flash on damage (all peers): the host bumps `hurt_serial`, every peer
