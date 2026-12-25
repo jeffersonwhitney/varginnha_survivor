@@ -3,17 +3,29 @@ extends SubViewportContainer
 
 ## Live 3D preview of the ET for the PERSONAGEM tab. Own SubViewport/world,
 ## orthographic camera, key + accent lights and the real player.tscn scene, so
-## colour presets and accessories look exactly like in game. Drag with the left
-## mouse button to rotate; slowly auto-rotates otherwise.
+## colour presets and accessories look exactly like in game.
+## Idle behaviour: stands still and calmly looks left / right (no spinning).
+## Hold the left mouse button on it and drag to rotate (stays where you leave it).
 
 const PLAYER_SCENE := "res://src/entities/player/player.tscn"
-const AUTO_SPEED := 0.45
 const DRAG_SPEED := 0.012
+const LOOK_DEGREES := 18.0
+const LOOK_PERIOD := 9.0
+## Cycle keys [t, value] with value in [-1, 1]: hold, look left, hold, centre,
+## look right, hold, back to centre. Eased per segment.
+const LOOK_KEYS := [
+	[0.00, 0.0], [0.07, 0.0],
+	[0.23, -1.0], [0.38, -1.0],
+	[0.48, 0.0],
+	[0.64, 1.0], [0.79, 1.0],
+	[0.90, 0.0], [1.00, 0.0],
+]
 
 var _viewport: SubViewport = null
 var _player: Node3D = null
-var _yaw: float = 0.5
+var _yaw: float = 0.0
 var _dragging: bool = false
+var _look_time: float = 0.0
 
 
 func _ready() -> void:
@@ -30,6 +42,7 @@ func _build_viewport() -> void:
 	_viewport.own_world_3d = true
 	_viewport.transparent_bg = true
 	_viewport.handle_input_locally = false
+	_viewport.gui_disable_input = true
 	_viewport.render_target_update_mode = SubViewport.UPDATE_WHEN_VISIBLE
 	add_child(_viewport)
 
@@ -101,27 +114,55 @@ func set_loadout(loadout: LoadoutConfig) -> void:
 	var instance := scene.instantiate() as Node3D
 	instance.name = "PreviewET"
 	instance.configure(1, 0, loadout)
-	# Preview only: no movement/gravity simulation, just the visuals.
-	instance.set_physics_process(false)
-	instance.rotation.y = _yaw
+	instance.rotation.y = _yaw + _look_offset()
 	_viewport.add_child(instance)
+	# Preview only: no movement/gravity/combat. Must run AFTER add_child: the
+	# engine re-enables _physics_process when the node enters the tree, which
+	# made the ET fall through the (empty) preview world.
+	instance.set_physics_process(false)
 	_player = instance
 
 
 func _process(delta: float) -> void:
 	if not _dragging:
-		_yaw += delta * AUTO_SPEED
+		_look_time += delta
 	if _player != null and is_instance_valid(_player):
 		# Player._process copies rotation.y into the (top_level) visual pivot.
-		_player.rotation.y = _yaw
+		_player.rotation.y = _yaw + _look_offset()
 
 
+## Calm idle look-around: eased keyframes, returns to 0 so it never spins.
+func _look_offset() -> float:
+	var t := fposmod(_look_time / LOOK_PERIOD, 1.0)
+	var count := LOOK_KEYS.size()
+	for i in count - 1:
+		var t0: float = float(LOOK_KEYS[i][0])
+		var t1: float = float(LOOK_KEYS[i + 1][0])
+		if t < t0 or t > t1:
+			continue
+		var span := maxf(t1 - t0, 0.0001)
+		var s := smoothstep(0.0, 1.0, (t - t0) / span)
+		var value := lerpf(float(LOOK_KEYS[i][1]), float(LOOK_KEYS[i + 1][1]), s)
+		return deg_to_rad(LOOK_DEGREES * value)
+	return 0.0
+
+
+## Click on the ET and drag horizontally to rotate it. Motion/release are read
+## from the global input so the drag keeps working outside the panel bounds.
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton:
 		var button := event as InputEventMouseButton
-		if button.button_index == MOUSE_BUTTON_LEFT:
-			_dragging = button.pressed
+		if button.button_index == MOUSE_BUTTON_LEFT and button.pressed:
+			_dragging = true
 			accept_event()
-	elif event is InputEventMouseMotion and _dragging:
+
+
+func _input(event: InputEvent) -> void:
+	if not _dragging:
+		return
+	if event is InputEventMouseMotion:
 		_yaw -= (event as InputEventMouseMotion).relative.x * DRAG_SPEED
-		accept_event()
+	elif event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if button.button_index == MOUSE_BUTTON_LEFT and not button.pressed:
+			_dragging = false

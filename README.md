@@ -28,8 +28,8 @@ Para abrir 5 janelas de uma vez: `Debug → Customize Run Instances… → 5` e 
 **Aba PERSONAGEM (antes do play):** nome, cor do ET (4 presets de skin), itens
 equipáveis (antena, mochila, visor, chapéu, óculos, capa, armadura — prévia em
 primitivas, prontos para trocar por modelos reais em `Player._build_accessory_node`)
-e uma **prévia 3D ao vivo** do ET no canto direito: atualiza na hora ao trocar cor/item e
-gira ao arrastar com o botão esquerdo.
+e uma **prévia 3D ao vivo** do ET no canto direito: atualiza na hora ao trocar cor/item,
+fica em idle olhando para os lados com calma e gira ao clicar/arrastar com o botão esquerdo.
 
 **Modelos de inimigos (drop-in):** coloque `assets/characters/enemies/<id>.glb|.gltf|.fbx|.tscn`
 com `id` = `soldier`, `scientist`, `hazmat`, `drone` ou `apc`. O jogo detecta o arquivo no
