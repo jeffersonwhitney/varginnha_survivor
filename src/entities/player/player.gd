@@ -14,8 +14,18 @@ const LIGHT_HURT_COLOR := Color(1.0, 0.30, 0.24)
 const LIGHT_ENERGY := 1.7
 const LIGHT_RANGE := 11.0
 
+## PROCEDURAL = alien glide: keeps the idle clip and moves with a procedural
+## hop/lean/sway (hides the rough free run clip). ANIMATION = plays the run clip
+## with a light procedural lean/bob layer on top.
+enum Locomotion { PROCEDURAL, ANIMATION }
+
 @export var gravity: float = 26.0
 @export var body_height_offset: float = 1.1
+@export var locomotion: Locomotion = Locomotion.PROCEDURAL
+@export var lean_degrees: float = 11.0
+@export var sway_degrees: float = 4.0
+@export var hop_height: float = 0.06
+@export var hop_hz: float = 3.2
 
 # ------------------------------------------------------------ replicated state
 var hp: float = Consts.PLAYER_MAX_HP
@@ -47,6 +57,10 @@ var _hurt_serial_seen: int = 0
 var _hurt_timer: float = 0.0
 var _hurt_applied: float = -1.0
 var _accessory_material: StandardMaterial3D = null
+var _move_blend: float = 0.0
+var _bob_time: float = 0.0
+
+const ANIM_IDLE_ONLY := -2
 
 @onready var tilt_pivot: Node3D = %TiltPivot
 @onready var skeleton: Skeleton3D = %Skeleton3D
@@ -336,11 +350,26 @@ func _process(delta: float) -> void:
 		var t := 1.0 - exp(-Consts.PLAYER_VISUAL_SMOOTH_SPEED * delta)
 		_smoothed_pos = _smoothed_pos.lerp(global_position, t)
 		_smoothed_yaw = lerp_angle(_smoothed_yaw, rotation.y, t)
-	if tilt_pivot != null:
-		tilt_pivot.global_position = _smoothed_pos
-		tilt_pivot.rotation.y = _smoothed_yaw
+	_update_locomotion(delta)
 	_update_animation()
 	_update_hurt(delta)
+
+
+## Procedural movement layer (all peers): blends in when the ET is running,
+## leans into the facing direction, sways and hops. The tilt pivot is top_level,
+## so this is applied on top of the smoothed replicated position.
+func _update_locomotion(delta: float) -> void:
+	var target := 1.0 if anim_state == Consts.PLAYER_ANIM_RUN else 0.0
+	_move_blend = lerpf(_move_blend, target, clampf(delta * 9.0, 0.0, 1.0))
+	_bob_time += delta * hop_hz * (0.45 + 0.55 * _move_blend)
+	if tilt_pivot == null:
+		return
+	var hop := maxf(sin(_bob_time * TAU), 0.0) * hop_height * _move_blend
+	tilt_pivot.global_position = _smoothed_pos + Vector3(0.0, hop, 0.0)
+	tilt_pivot.rotation = Vector3(
+		deg_to_rad(lean_degrees) * _move_blend,
+		_smoothed_yaw,
+		sin(_bob_time * PI) * deg_to_rad(sway_degrees) * _move_blend)
 
 
 ## Red flash on damage (all peers): the host bumps `hurt_serial`, every peer
@@ -368,12 +397,23 @@ func _update_hurt(delta: float) -> void:
 
 
 func _update_animation() -> void:
-	if anim_player == null or anim_state == _last_anim:
+	if anim_player == null:
+		return
+	if locomotion == Locomotion.PROCEDURAL:
+		# Alien glide: keep the idle clip, the hop/lean layer carries the motion.
+		if _last_anim != ANIM_IDLE_ONLY:
+			_last_anim = ANIM_IDLE_ONLY
+			if anim_player.has_animation("idle") and not (anim_player.is_playing() and anim_player.current_animation == &"idle"):
+				anim_player.play("idle")
+		return
+	if anim_state == _last_anim:
 		return
 	_last_anim = anim_state
-	var anim := "run" if anim_state == Consts.PLAYER_ANIM_RUN else "idle"
+	var running := anim_state == Consts.PLAYER_ANIM_RUN
+	var anim := "run" if running else "idle"
 	if anim_player.has_animation(anim):
 		anim_player.play(anim)
+		anim_player.speed_scale = 1.12 if running else 1.0
 
 
 func get_visual_position() -> Vector3:

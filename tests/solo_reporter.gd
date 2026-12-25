@@ -26,6 +26,7 @@ func _ready() -> void:
 	EventBus.game_over.connect(_on_game_over)
 	_steps = [
 		{"t": 0.6, "name": "menu built with splash", "fn": _step_menu},
+		{"t": 0.9, "name": "renderer snaps new enemies to their spawn point", "fn": _step_renderer_snap},
 		{"t": 1.2, "name": "start solo", "fn": _step_start_solo},
 		{"t": 2.2, "name": "arena running (1 ET, horde, fx)", "fn": _step_arena},
 		{"t": 2.4, "name": "hit flash triggers", "fn": _step_hit},
@@ -83,6 +84,30 @@ func _menu() -> Node:
 
 func _step_menu(label: String) -> void:
 	_check(label, _menu() != null)
+
+
+## Regression for the "enemies fly in from the map centre" bug: a freshly added
+## enemy must render at its spawn point on the very first frame.
+func _step_renderer_snap(label: String) -> void:
+	var archetypes: Array[EnemyArchetype] = []
+	for f in DirAccess.get_files_at(Consts.DATA_ENEMIES_DIR):
+		var file_name := String(f)
+		if file_name.ends_with(".remap"):
+			file_name = file_name.trim_suffix(".remap")
+		if not file_name.ends_with(".tres"):
+			continue
+		var res: Resource = load(Consts.DATA_ENEMIES_DIR + file_name)
+		if res is EnemyArchetype:
+			archetypes.append(res as EnemyArchetype)
+	archetypes.sort_custom(func(a: EnemyArchetype, b: EnemyArchetype) -> bool: return String(a.id) < String(b.id))
+	var renderer := HordeRenderer.new()
+	add_child(renderer)
+	renderer.setup(archetypes)
+	renderer.add_enemy(1, 0, 20.0, -6.0)
+	var positions := renderer.get_display_positions()
+	var ok := positions.size() == 1 and absf(positions[0].x - 20.0) < 0.01 and absf(positions[0].z + 6.0) < 0.01
+	_check(label, ok, "pos=%s archetypes=%d" % [str(positions[0]) if positions.size() > 0 else "none", archetypes.size()])
+	renderer.queue_free()
 
 
 func _step_start_solo(_label: String) -> void:

@@ -24,6 +24,8 @@ var _item_buttons: Dictionary = {}
 var _selected_accessories: Array[StringName] = []
 var _skin_index: int = 0
 var _local_ready: bool = false
+var _preview_panel: PanelContainer = null
+var _preview: CharacterPreview = null
 
 
 func _ready() -> void:
@@ -85,6 +87,7 @@ func _build() -> void:
 
 	_build_left_column(root)
 	_build_roster_panel(root)
+	_build_preview_panel(root)
 
 	var hint := UiStyle.label("WASD mover  ·  ESPAÇO dash  ·  E interagir  ·  ESC pausa  ·  1/2/3 escolher carta", 11, Color(0.70, 0.80, 0.78))
 	hint.anchor_top = 1.0
@@ -153,6 +156,35 @@ func _build_roster_panel(root: Control) -> void:
 	roster_panel.add_child(_roster_label)
 
 
+func _build_preview_panel(root: Control) -> void:
+	_preview_panel = PanelContainer.new()
+	_preview_panel.name = "PreviewPanel"
+	_preview_panel.anchor_left = 1.0
+	_preview_panel.anchor_right = 1.0
+	_preview_panel.offset_left = -336.0
+	_preview_panel.offset_right = -24.0
+	_preview_panel.offset_top = 200.0
+	_preview_panel.offset_bottom = 620.0
+	_preview_panel.add_theme_stylebox_override("panel", UiStyle.glass(UiStyle.ACCENT, 0.86, 12.0, 10.0, 10))
+	_preview_panel.visible = false
+	root.add_child(_preview_panel)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 6)
+	_preview_panel.add_child(column)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 6)
+	column.add_child(header)
+	header.add_child(UiStyle.icon_rect(UiStyle.icon(&"ui_char"), 16.0, UiStyle.ACCENT))
+	var title := UiStyle.label("PRÉVIA — arraste para girar", 11, UiStyle.TEXT_DIM)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(title)
+	_preview = CharacterPreview.new()
+	_preview.name = "CharacterPreview"
+	_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	column.add_child(_preview)
+
+
 func _left_fade_texture() -> GradientTexture2D:
 	var grad := Gradient.new()
 	grad.offsets = PackedFloat32Array([0.0, 0.34, 0.66])
@@ -193,6 +225,11 @@ func _select_tab(index: int) -> void:
 		UiStyle.style_button(_tab_buttons[i], &"primary" if i == index else &"secondary", UiStyle.ACCENT, 15, 20)
 	for i in _tab_panels.size():
 		_tab_panels[i].visible = i == index
+	var custom := index == 1
+	if _preview_panel != null:
+		_preview_panel.visible = custom
+	if custom and _preview != null:
+		_preview.set_loadout(_current_loadout())
 
 
 # ------------------------------------------------------------------ tab: JOGAR
@@ -356,7 +393,7 @@ func _make_button(text: String, icon_id: StringName, kind: StringName, callback:
 
 # ------------------------------------------------------------------ actions
 
-func _apply_loadout() -> void:
+func _current_loadout() -> LoadoutConfig:
 	var cfg := LoadoutConfig.new()
 	var edited := _name_edit.text.strip_edges() if _name_edit != null else ""
 	cfg.display_name = edited if not edited.is_empty() else "ET"
@@ -367,8 +404,15 @@ func _apply_loadout() -> void:
 		accessories.append(String(id))
 	cfg.accessory_ids = accessories
 	cfg.starting_weapon_id = &"pulse_rifle"
+	return cfg
+
+
+func _apply_loadout(refresh_preview: bool = false) -> void:
+	var cfg := _current_loadout()
 	NetworkManager.local_display_name = cfg.display_name
 	NetworkManager.set_local_loadout(cfg)
+	if refresh_preview and _preview != null and _preview_panel != null and _preview_panel.visible:
+		_preview.set_loadout(cfg)
 
 
 func _on_play_pressed() -> void:
@@ -379,7 +423,7 @@ func _on_play_pressed() -> void:
 func _on_color_pressed(index: int) -> void:
 	_skin_index = clampi(index, 0, Consts.SKIN_PRESETS.size() - 1)
 	_style_color_buttons()
-	_apply_loadout()
+	_apply_loadout(true)
 
 
 func _on_item_toggled(toggled_on: bool, id: StringName) -> void:
@@ -389,7 +433,7 @@ func _on_item_toggled(toggled_on: bool, id: StringName) -> void:
 	else:
 		_selected_accessories.erase(id)
 	_style_item_button(id, toggled_on)
-	_apply_loadout()
+	_apply_loadout(true)
 
 
 func _on_host_pressed() -> void:

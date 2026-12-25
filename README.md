@@ -25,9 +25,19 @@ renderizada por `MultiMeshInstance3D`, ciclo dia/noite sincronizado, HUD estilo
 
 Para abrir 5 janelas de uma vez: `Debug → Customize Run Instances… → 5` e `F5`.
 
-**Aba PERSONAGEM (antes do play):** nome, cor do ET (4 presets de skin) e itens
+**Aba PERSONAGEM (antes do play):** nome, cor do ET (4 presets de skin), itens
 equipáveis (antena, mochila, visor, chapéu, óculos, capa, armadura — prévia em
-primitivas, prontos para trocar por modelos reais em `Player._build_accessory_node`).
+primitivas, prontos para trocar por modelos reais em `Player._build_accessory_node`)
+e uma **prévia 3D ao vivo** do ET no canto direito: atualiza na hora ao trocar cor/item e
+gira ao arrastar com o botão esquerdo.
+
+**Modelos de inimigos (drop-in):** coloque `assets/characters/enemies/<id>.glb|.gltf|.fbx|.tscn`
+com `id` = `soldier`, `scientist`, `hazmat`, `drone` ou `apc`. O jogo detecta o arquivo no
+boot, usa a malha no lugar da cápsula/caixa, normaliza a altura pela do placeholder
+(soldado 1,75 m, cientista 1,70 m, HAZMAT 1,85 m, drone 0,32 m, APC 1,60 m), mantém
+textura ou cores de vértice e o flash de dano continua funcionando
+(`horde_model.gdshader`). Use malhas estáticas (sem skin). Sem arquivo, os placeholders
+atuais continuam valendo.
 
 ## Controles e regras
 
@@ -41,6 +51,13 @@ primitivas, prontos para trocar por modelos reais em `Player._build_accessory_no
 
 - Ataques são automáticos; os projéteis são visíveis (traçantes, arco e orbe).
 - Levar dano pisca o ET em vermelho (skin + luz).
+- Movimentação do ET: por padrão o ET **flutua** (glide alienígena: clip de idle + hop,
+  inclinação para frente e balanço procedurais). Para voltar a usar o clip de corrida,
+  troque `Locomotion` para `ANIMATION` no `player.tscn` (o clip toca com leve camada
+  procedural e velocidade ajustada).
+- Ritmo da horda: onda dura 60 s e o teto/taxa de spawn escala com o tamanho da equipe
+  (`0,55 + 0,15 × jogadores`), então solo é bem mais tranquilo que 5 ETs. Inimigos
+  nascem no anel de 16–23 m (fora do enquadramento) e já aparecem na posição de spawn.
 - **Captura / game over:** no offline o primeiro *down* é a captura; no online a equipe
   é capturada quando **todos** os ETs caem ao mesmo tempo (um down isolado ainda revive).
   A tela "VOCÊ FOI CAPTURADO" mostra onda/tempo/abates/nível e oferece **JOGAR NOVAMENTE**
@@ -91,7 +108,7 @@ Resultados medidos nesta máquina (Slice 0.5):
 |---|---|
 | `bench_horde` (250 inimigos, 15 Hz) | **1,9–2,7 ms/passo** (varia com a carga da máquina; orçamento 2 ms) |
 | Snapshot da horda | 2006 bytes → **19,6 KB/s por cliente** a 10 Hz |
-| `solo_smoke` | **RESULT: OK** — 10/10 checks (menu, arena, flash de dano, pausa no level-up, FX, captura, retry, volta ao menu) |
+| `solo_smoke` | **RESULT: OK** — 11/11 checks (menu, snap de spawn no renderer, arena, flash de dano, pausa no level-up, FX, captura, retry, volta ao menu) |
 | `net_smoke` host vs cliente | mesmo seed, mesma contagem de inimigos e cristais nos dois lados (`RESULT: OK`, sem warnings) |
 | Level-up online | 40 XP no ET remoto → 2 ofertas → cliente escolhe → host aplica → broadcast |
 
@@ -107,7 +124,7 @@ src/data/          LoadoutConfig, AccessoryCatalog, EnemyArchetype, UpgradeDef, 
 src/fx/            ProjectileFx (traçantes/arco/orbe em MultiMesh aditivo)
 src/network/       NetworkManager (todos os RPCs), NetProtocol, PlayerRoster, MatchConfig, PlayerInputState
 src/entities/      player.tscn/gd, PlayerStats, AutoAttackController, isometric_camera
-src/horde/         HordeSim (arrays + grid), HordeSpawner (ondas), HordeRenderer (MultiMesh), HordeManager
+src/horde/         HordeSim (arrays + grid), HordeSpawner (ondas), HordeRenderer (MultiMesh), EnemyModelData, HordeManager
 src/pickups/       CrystalPickupSystem (pooling verde/azul + ímã + XP)
 src/map/           ProceduralMapGenerator (chunks por seed), PropMeshCache, atmosphere (dia/noite)
 src/progression/   XpCurve, UpgradePool
@@ -126,7 +143,7 @@ tools/             gen_data.ps1 (recursos .tres), gen_icons.ps1 (ícones SVG)
 | Snapshot cristais | 2 | `unreliable` | 5 Hz | 2 B + 7 B/cristal |
 | Traçante de disparo (cosmético) | 2 | `unreliable` | por tiro | 9 B (arma + 4 posições quantizadas) |
 | Estado dos ETs (5× `MultiplayerSynchronizer`) | 0 | reliable | 30 Hz | pos/rot/anim/hp/nível/xp/hurt_serial |
-| Eventos (spawn/morte/level-up/upgrade/captura) | 3 | `reliable` | burst | 4–32 B |
+| Eventos (spawn/morte/level-up/upgrade/captura) | 3 | `reliable` | burst | 4–40 B (spawn leva id + arquétipo + x/z) |
 
 - Host autoritativo: spawn, HP, dano, drops, XP, level-up, estado crítico dos ETs e a
   decisão de captura (game over).
