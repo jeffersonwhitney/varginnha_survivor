@@ -131,22 +131,32 @@ func _setup_visuals() -> void:
 	# The baked-in reference model (Mixamo skeleton + one mesh) is only a
 	# fallback. Replace it with the selected character's rigged GLB, which shares
 	# the same skeleton so the AnimationPlayer clips keep working unchanged.
-	if skeleton != null and is_instance_valid(skeleton):
-		var embedded := skeleton.get_parent()
-		skeleton = null
-		if embedded != null and is_instance_valid(embedded):
-			embedded.free()
 	var idx := 0
 	if loadout != null:
 		idx = clampi(loadout.skin_id, 0, CharacterCatalog.CHARACTERS.size() - 1)
 	var def: Dictionary = CharacterCatalog.CHARACTERS[idx]
 	var scene := load(def["model"]) as PackedScene
 	if scene == null:
-		return
+		push_warning("CharacterCatalog: failed to load %s" % def["model"])
+		return  # keep the baked-in fallback so the ET is never invisible
 	var model := scene.instantiate() as Node3D
+	if model == null:
+		push_warning("CharacterCatalog: %s did not instantiate" % def["model"])
+		return
 	model.name = "CharacterModel"
 	tilt_pivot.add_child(model)
-	skeleton = _find_skeleton(model)
+	var new_skeleton := _find_skeleton(model)
+	if new_skeleton == null:
+		push_warning("CharacterCatalog: %s has no Skeleton3D" % def["model"])
+		model.free()
+		return
+	# Success: drop the baked-in fallback model (and its skeleton) now.
+	if skeleton != null and is_instance_valid(skeleton):
+		var embedded := skeleton.get_parent()
+		skeleton = null
+		if embedded != null and is_instance_valid(embedded):
+			embedded.free()
+	skeleton = new_skeleton
 	_normalize_model(model)
 	var mi := _find_mesh_instance()
 	if mi != null:
@@ -188,6 +198,13 @@ func _normalize_model(model: Node3D) -> void:
 	var aabb: AABB = to_model * mi.get_aabb()
 	var min := aabb.position
 	var size := aabb.size
+	# Guard against a mis-exported model: a sane character is under ~4 m tall.
+	# If the AABB is absurd (e.g. a 35 km GLB), leave the model where it is
+	# instead of teleporting it out of frame.
+	if size.y <= 0.0 or size.y > 5.0 or size.x > 8.0 or size.z > 8.0:
+		push_warning("player: character AABB %.2f x %.2f x %.2f out of range, skipping normalize"
+			% [size.x, size.y, size.z])
+		return
 	model.position = Vector3(-(min.x + size.x * 0.5), -min.y, -(min.z + size.z * 0.5))
 
 

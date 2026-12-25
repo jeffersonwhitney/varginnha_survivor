@@ -32,6 +32,7 @@ func _ready() -> void:
 		{"t": 0.9, "name": "renderer snaps new enemies to their spawn point", "fn": _step_renderer_snap},
 		{"t": 1.2, "name": "start solo", "fn": _step_start_solo},
 		{"t": 2.2, "name": "arena running (1 ET, horde, fx)", "fn": _step_arena},
+		{"t": 2.3, "name": "character model visible + normalized to ground", "fn": _step_character},
 		{"t": 2.4, "name": "hit flash triggers", "fn": _step_hit},
 		{"t": 2.48, "name": "hurt_serial replicated + shader hurt > 0", "fn": _step_hit_check},
 		{"t": 2.9, "name": "level up pauses offline + cards open", "fn": _step_level_up},
@@ -164,6 +165,35 @@ func _step_arena(label: String) -> void:
 	var players: Dictionary = arena.get_players()
 	var horde: Node = arena.get_horde()
 	_check("arena", players.size() == 1 and horde != null and arena.get_fx() != null, "players=%d seed=%d" % [players.size(), _seed_first])
+
+
+func _step_character(label: String) -> void:
+	var arena := _arena()
+	if arena == null:
+		return
+	var local: Node = arena.get_local_player()
+	if local == null:
+		return
+	var skel: Skeleton3D = local.skeleton
+	var model: Node3D = local.get_node_or_null("TiltPivot/CharacterModel") as Node3D
+	var mi: MeshInstance3D = null
+	if skel != null:
+		for c in skel.get_children():
+			if c is MeshInstance3D:
+				mi = c
+				break
+	var h := -1.0
+	var py := 0.0
+	if mi != null and model != null:
+		var to_model := model.global_transform.affine_inverse() * mi.global_transform
+		var aabb: AABB = to_model * mi.get_aabb()
+		h = aabb.size.y
+		py = model.position.y
+	var mat_ok: bool = mi != null and mi.material_override is ShaderMaterial
+	_check(label, model != null and skel != null and mi != null and mi.visible and mat_ok
+		and h > 1.5 and h < 3.0 and py > 0.1 and py < 1.2,
+		"model=%s mi=%s visible=%s mat=%s h=%.2f py=%.2f" % [
+			str(model != null), str(mi != null), str(mi != null and mi.visible), str(mat_ok), h, py])
 
 
 func _step_hit(_label: String) -> void:
