@@ -1,0 +1,343 @@
+extends CharacterBody3D
+
+## One ET. Host authoritative: only the host simulates movement, damage and XP.
+## Clients receive the replicated state (MultiplayerSynchronizer built at runtime)
+## and smooth the visual child towards it.
+
+const SYNC_PROPERTIES := [
+	".:position", ".:rotation", ".:anim_state",
+	".:hp", ".:max_hp", ".:level", ".:xp", ".:xp_to_next",
+]
+
+@export var gravity: float = 26.0
+@export var body_height_offset: float = 1.1
+
+# ------------------------------------------------------------ replicated state
+var hp: float = Consts.PLAYER_MAX_HP
+var max_hp: float = Consts.PLAYER_MAX_HP
+var level: int = 1
+var xp: int = 0
+var xp_to_next: int = 10
+var anim_state: int = Consts.PLAYER_ANIM_IDLE
+
+# ------------------------------------------------------------ identity / runtime
+var peer_id: int = 1
+var slot: int = 0
+var display_name: String = "ET"
+var loadout: LoadoutConfig = null
+var stats: PlayerStats = PlayerStats.new()
+var auto_attack: AutoAttackController = null
+
+var _horde: Node = null
+var _smoothed_pos: Vector3 = Vector3.ZERO
+var _smoothed_yaw: float = 0.0
+var _last_anim: int = -1
+var _down_timer: float = 0.0
+var _skin_material: ShaderMaterial = null
+var _accessory_nodes: Array[Node3D] = []
+
+@onready var tilt_pivot: Node3D = %TiltPivot
+@onready var skeleton: Skeleton3D = %Skeleton3D
+@onready var anim_player: AnimationPlayer = %AnimationPlayer
+
+
+func _ready() -> void:
+	if loadout != null:
+		display_name = loadout.display_name
+	stats = PlayerStats.new(loadout.starting_weapon_id if loadout != null else &"pulse_rifle")
+	max_hp = stats.max_hp
+	hp = stats.max_hp
+	xp_to_next = stats.xp_to_next
+
+	tilt_pivot.top_level = true
+	_smoothed_pos = global_position
+	_smoothed_yaw = rotation.y
+
+	_setup_sync()
+	_setup_visuals()
+	_setup_light()
+	_setup_combat()
+
+	if is_host() and anim_player != null and anim_player.has_animation("idle"):
+		anim_player.play("idle")
+
+
+## Called before add_child() so _ready() can build visuals from the loadout.
+func configure(p_peer_id: int, p_slot: int, p_loadout: LoadoutConfig) -> void:
+	peer_id = p_peer_id
+	slot = p_slot
+	loadout = p_loadout
+	display_name = p_loadout.display_name if p_loadout != null else "ET"
+
+
+func is_host() -> bool:
+	return NetworkManager.is_host()
+
+
+func is_local() -> bool:
+	return peer_id == NetworkManager.local_id()
+
+
+func _setup_sync() -> void:
+	# Built in code (instead of baked in the .tscn) so the property list lives
+	# next to the variables it mirrors.
+	var sync := MultiplayerSynchronizer.new()
+	sync.name = "StateSync"
+	sync.root_path = NodePath("..")
+	sync.replication_interval = Consts.PLAYER_SYNC_INTERVAL
+	var cfg := SceneReplicationConfig.new()
+	for prop in SYNC_PROPERTIES:
+		cfg.add_property(NodePath(prop))
+	for prop in cfg.get_properties():
+		cfg.property_set_spawn(prop, true)
+		cfg.property_set_replication_mode(prop, SceneReplicationConfig.REPLICATION_MODE_ALWAYS)
+	sync.replication_config = cfg
+	add_child(sync)
+
+
+# ------------------------------------------------------------------ visuals
+
+func _setup_visuals() -> void:
+	var mi := _find_mesh_instance()
+	if mi != null:
+		var base := mi.get_active_material(0) as StandardMaterial3D
+		var albedo: Texture2D = base.albedo_texture if base != null else null
+		var mat := ShaderMaterial.new()
+		mat.shader = load("res://assets/shaders/et_skin.gdshader") as Shader
+		if albedo != null:
+			mat.set_shader_parameter("albedo_tex", albedo)
+		var skin_index: int = 0
+		if loadout != null:
+			skin_index = clampi(loadout.skin_id, 0, Consts.SKIN_PRESETS.size() - 1)
+		var preset: Dictionary = Consts.SKIN_PRESETS[skin_index]
+		mat.set_shader_parameter("tint", preset["tint"])
+		mat.set_shader_parameter("rim_color", preset["rim"])
+		mat.set_shader_parameter("rim_strength", float(preset["rim_strength"]))
+		mi.material_override = mat
+		_skin_material = mat
+	_apply_accessories()
+
+
+func _find_mesh_instance() -> MeshInstance3D:
+	if skeleton == null:
+		return null
+	for child in skeleton.get_children():
+		if child is MeshInstance3D:
+			return child
+	return null
+
+
+func _apply_accessories() -> void:
+	if loadout == null or skeleton == null:
+		return
+	for raw_id in loadout.accessory_ids:
+		var id := StringName(raw_id)
+		var bone := _bone_for_accessory(id)
+		if bone == &"":
+			continue
+		var attach := BoneAttachment3D.new()
+		attach.name = "Accessory_" + String(id)
+		attach.bone_name = bone
+		skeleton.add_child(attach)
+		var mesh_node := _build_accessory_mesh(id)
+		if mesh_node != null:
+			attach.add_child(mesh_node)
+		_accessory_nodes.append(attach)
+
+
+func _bone_for_accessory(id: StringName) -> StringName:
+	match id:
+		&"antenna", &"visor":
+			return &"mixamorig_Head"
+		&"backpack":
+			return &"mixamorig_Spine2"
+	return &""
+
+
+func _build_accessory_mesh(id: StringName) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	match id:
+		&"antenna":
+			var cyl := CylinderMesh.new()
+			cyl.top_radius = 0.008
+			cyl.bottom_radius = 0.02
+			cyl.height = 0.34
+			mi.mesh = cyl
+			mi.position = Vector3(0.0, 0.22, 0.0)
+		&"backpack":
+			var box := BoxMesh.new()
+			box.size = Vector3(0.26, 0.32, 0.16)
+			mi.mesh = box
+			mi.position = Vector3(0.0, 0.02, 0.2)
+		&"visor":
+			var strip := BoxMesh.new()
+			strip.size = Vector3(0.18, 0.04, 0.05)
+			mi.mesh = strip
+			mi.position = Vector3(0.0, 0.03, -0.1)
+		_:
+			mi.free()
+			return null
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = loadout.accent_color if loadout != null else Color.WHITE
+	mat.emission_enabled = true
+	mat.emission = mat.albedo_color * 0.5
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+func _setup_light() -> void:
+	# Small personal light so the ET stays readable inside the dark fog.
+	var light := OmniLight3D.new()
+	light.name = "EtLight"
+	light.light_color = Color(0.55, 1.0, 0.72)
+	light.light_energy = 1.25
+	light.omni_range = 7.5
+	light.omni_attenuation = 1.4
+	light.shadow_enabled = false
+	light.position = Vector3(0.0, body_height_offset, 0.0)
+	tilt_pivot.add_child(light)
+
+
+# ------------------------------------------------------------------ combat wiring
+
+func _setup_combat() -> void:
+	if not is_host():
+		return
+	auto_attack = AutoAttackController.new()
+	auto_attack.name = "AutoAttack"
+	add_child(auto_attack)
+
+
+func bind_horde(horde: Node) -> void:
+	_horde = horde
+	if auto_attack != null:
+		auto_attack.bind(self, horde)
+		auto_attack.refresh_weapons(stats)
+
+
+# ------------------------------------------------------------------ host simulation
+
+func _physics_process(delta: float) -> void:
+	if not is_host():
+		return
+	if _down_timer > 0.0:
+		_tick_down(delta)
+		return
+
+	var inp: PlayerInputState = NetworkManager.get_input_for(peer_id)
+	var speed := stats.move_speed
+	var dir := Vector3(inp.move_dir.x, 0.0, inp.move_dir.y)
+	if dir.length_squared() > 0.0001:
+		dir = dir.normalized()
+		velocity.x = dir.x * speed
+		velocity.z = dir.z * speed
+		rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), clampf(delta * 14.0, 0.0, 1.0))
+		anim_state = Consts.PLAYER_ANIM_RUN
+	else:
+		velocity.x = move_toward(velocity.x, 0.0, speed * 12.0 * delta)
+		velocity.z = move_toward(velocity.z, 0.0, speed * 12.0 * delta)
+		anim_state = Consts.PLAYER_ANIM_IDLE
+
+	if is_on_floor():
+		velocity.y = 0.0
+	else:
+		velocity.y -= gravity * delta
+	move_and_slide()
+
+	if stats.regen_per_sec > 0.0 and hp < max_hp:
+		hp = minf(max_hp, hp + stats.regen_per_sec * delta)
+
+
+func _tick_down(delta: float) -> void:
+	velocity.x = move_toward(velocity.x, 0.0, 40.0 * delta)
+	velocity.z = move_toward(velocity.z, 0.0, 40.0 * delta)
+	if not is_on_floor():
+		velocity.y -= gravity * delta
+	move_and_slide()
+	anim_state = Consts.PLAYER_ANIM_IDLE
+	_down_timer -= delta
+	if _down_timer <= 0.0:
+		_down_timer = 0.0
+		hp = maxf(1.0, max_hp * Consts.PLAYER_DOWN_REVIVE_RATIO)
+		EventBus.player_downed.emit(peer_id, false)
+
+
+func is_downed() -> bool:
+	return _down_timer > 0.0
+
+
+# ------------------------------------------------------------------ visuals (all peers)
+
+func _process(delta: float) -> void:
+	if is_host():
+		_smoothed_pos = global_position
+		_smoothed_yaw = rotation.y
+	else:
+		# Snapshots arrive at PLAYER_SYNC_INTERVAL: smooth towards the last one
+		# instead of fighting the synchronizer for the node transform.
+		var t := 1.0 - exp(-Consts.PLAYER_VISUAL_SMOOTH_SPEED * delta)
+		_smoothed_pos = _smoothed_pos.lerp(global_position, t)
+		_smoothed_yaw = lerp_angle(_smoothed_yaw, rotation.y, t)
+	if tilt_pivot != null:
+		tilt_pivot.global_position = _smoothed_pos
+		tilt_pivot.rotation.y = _smoothed_yaw
+	_update_animation()
+
+
+func _update_animation() -> void:
+	if anim_player == null or anim_state == _last_anim:
+		return
+	_last_anim = anim_state
+	var anim := "run" if anim_state == Consts.PLAYER_ANIM_RUN else "idle"
+	if anim_player.has_animation(anim):
+		anim_player.play(anim)
+
+
+func get_visual_position() -> Vector3:
+	return _smoothed_pos
+
+
+# ------------------------------------------------------------------ progression (host)
+
+func add_xp(amount: int) -> void:
+	if not is_host() or amount <= 0:
+		return
+	var gained := stats.add_xp(amount)
+	xp = stats.xp
+	xp_to_next = stats.xp_to_next
+	if gained > 0:
+		_apply_level_up(gained)
+
+
+func _apply_level_up(gained: int) -> void:
+	level = stats.level
+	max_hp = stats.max_hp
+	hp = minf(max_hp, hp + max_hp * 0.10)
+	for i in gained:
+		var indices := UpgradePool.roll_indices(3, stats, Game.run_rng)
+		NetworkManager.send_level_up(peer_id, indices)
+
+
+func apply_upgrade_index(index: int) -> void:
+	if not is_host():
+		return
+	var def := UpgradePool.def_by_index(index)
+	if def == null:
+		return
+	stats.apply_upgrade(def)
+	max_hp = stats.max_hp
+	hp = minf(max_hp, hp + def.max_hp_add)
+	if auto_attack != null:
+		auto_attack.refresh_weapons(stats)
+	NetworkManager.broadcast_upgrade_applied(peer_id, index)
+
+
+func take_damage(amount: float) -> void:
+	if not is_host() or _down_timer > 0.0 or amount <= 0.0:
+		return
+	var dmg := amount * (1.0 - clampf(stats.armor, 0.0, 0.85))
+	hp = maxf(0.0, hp - dmg)
+	if hp <= 0.0:
+		_down_timer = Consts.PLAYER_DOWN_TIME
+		EventBus.player_downed.emit(peer_id, true)

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="PropDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/prop_def.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/props/nature/CommonTree_1-convcol.fbx" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"tree"
+scene = ExtResource("2")
+target_height = 5.5
+scale_jitter = Vector2(0.80, 1.20)
+collision_radius = 0.35
+blocking = true
+density = 3
+max_per_chunk = 4
+cast_shadow = true
+is_grass = false

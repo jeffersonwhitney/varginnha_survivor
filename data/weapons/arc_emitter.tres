@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="WeaponDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/weapon_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"arc_emitter"
+display_name = "Arc Emitter"
+base_damage = 9
+base_cooldown = 0.5
+attack_range = 8.5
+pierce = 2
+splash_radius = 0
+splash_ratio = 0.6

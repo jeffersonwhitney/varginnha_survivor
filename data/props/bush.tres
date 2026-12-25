@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="PropDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/prop_def.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/props/nature/Bush_1-convcol.fbx" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"bush"
+scene = ExtResource("2")
+target_height = 1.1
+scale_jitter = Vector2(0.80, 1.20)
+collision_radius = 0
+blocking = false
+density = 2
+max_per_chunk = 3
+cast_shadow = true
+is_grass = false

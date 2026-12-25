@@ -1,4 +1,4 @@
-﻿[gd_scene format=3]
+[gd_scene format=3]
 
 [ext_resource type="Script" path="res://src/entities/player/player.gd" id="1_fx6ba"]
 [ext_resource type="Texture2D" path="res://assets/characters/et/et_albedo.png" id="2_fx6ba"]

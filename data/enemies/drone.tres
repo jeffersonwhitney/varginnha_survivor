@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="EnemyArchetype" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/enemy_archetype.gd" id="1"]
+
+[sub_resource type="BoxMesh" id="Mesh_1"]
+size = Vector3(0.70, 0.32, 0.70)
+
+[resource]
+script = ExtResource("1")
+id = &"drone"
+tier = 3
+mesh = SubResource("Mesh_1")
+max_hp = 30
+move_speed = 5
+damage = 6
+attack_interval = 0.8
+attack_range = 6
+body_radius = 0.45
+armor = 0.05
+xp_value = 8
+green_crystal_chance = 0.65
+blue_crystal_chance = 0.12
+wave_min = 3
+spawn_weight = 1.0
+max_instances = 32
+is_elite = false
+color = Color(0.22, 0.42, 0.48, 1)
+bob_amplitude = 0.06
+bob_speed = 6.0

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="UpgradeDef" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://src/data/upgrade_def.gd" id="1"]
+
+[resource]
+script = ExtResource("1")
+id = &"upg_armor"
+title = "Placas Balisticas"
+description = "+8% de resistencia ao dano."
+rarity = 0
+weight = 1
+max_stacks = 5
+max_hp_add = 0
+move_speed_mult = 0
+damage_mult = 0
+attack_speed_mult = 0
+range_add = 0
+pickup_radius_mult = 0
+armor_add = 0.08
+regen_per_sec = 0
+grant_weapon_id = &""

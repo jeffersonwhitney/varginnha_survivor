@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="EnemyArchetype" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/enemy_archetype.gd" id="1"]
+
+[sub_resource type="CapsuleMesh" id="Mesh_1"]
+radius = 0.32
+height = 1.75
+
+[resource]
+script = ExtResource("1")
+id = &"soldier"
+tier = 0
+mesh = SubResource("Mesh_1")
+max_hp = 20
+move_speed = 2.8
+damage = 8
+attack_interval = 1
+attack_range = 1.6
+body_radius = 0.4
+armor = 0
+xp_value = 3
+green_crystal_chance = 0.6
+blue_crystal_chance = 0.04
+wave_min = 1
+spawn_weight = 1.0
+max_instances = 96
+is_elite = false
+color = Color(0.34, 0.37, 0.31, 1)
+bob_amplitude = 0.06
+bob_speed = 6.0

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="PropDef" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://src/data/prop_def.gd" id="1"]
+[ext_resource type="PackedScene" path="res://assets/props/nature/WoodLog_Moss-convcol.fbx" id="2"]
+
+[resource]
+script = ExtResource("1")
+id = &"log"
+scene = ExtResource("2")
+target_height = 0.75
+scale_jitter = Vector2(0.85, 1.15)
+collision_radius = 0.55
+blocking = true
+density = 1
+max_per_chunk = 2
+cast_shadow = true
+is_grass = false
