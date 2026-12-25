@@ -24,6 +24,7 @@ var _pending_name: String = ""
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	multiplayer.connected_to_server.connect(_on_connected_to_server)
 	multiplayer.connection_failed.connect(_on_connection_failed)
 	multiplayer.server_disconnected.connect(_on_server_disconnected)
@@ -123,6 +124,25 @@ func set_ready(ready: bool) -> void:
 func request_start_match() -> void:
 	if not is_host() or not roster.all_ready():
 		return
+	rpc("_s2c_match_start", _build_match_config().encode())
+
+
+## Offline quick start from the menu ("JOGAR"): no ENet peer, no RPCs. The
+## local peer is the host and the whole simulation runs in-process.
+func start_solo() -> void:
+	leave()
+	roster = PlayerRoster.new()
+	var entry := roster.add(local_id(), local_display_name, local_loadout)
+	entry.ready = true
+	var cfg := _build_match_config()
+	match_running = true
+	_inputs.clear()
+	match_begin.emit()
+	Game.begin_match(cfg)
+
+
+## Fresh map seed + frozen roster snapshot shared by every peer.
+func _build_match_config() -> MatchConfig:
 	var rng := RandomNumberGenerator.new()
 	rng.randomize()
 	var cfg := MatchConfig.new()
@@ -133,7 +153,7 @@ func request_start_match() -> void:
 		cfg.slots.append(e.slot)
 		cfg.display_names.append(e.display_name)
 		cfg.loadouts.append(e.loadout if e.loadout != null else LoadoutConfig.new())
-	rpc("_s2c_match_start", cfg.encode())
+	return cfg
 
 
 # ------------------------------------------------------------------ connection callbacks
@@ -403,6 +423,52 @@ func _s2c_crystal_taken(crystal_id: int, by_peer: int) -> void:
 	var arena := _run_node(&"on_crystal_taken")
 	if arena != null:
 		arena.on_crystal_taken(crystal_id, by_peer)
+
+
+# ------------------------------------------------------------------ projectile fx / game over
+
+## Cosmetic tracer: 9 bytes (u8 weapon index + 4 quantized positions) on the
+## unreliable state channel. Host emits EventBus.shot_fired locally; clients get
+## this RPC. Gameplay never waits for it.
+func broadcast_shot(origin: Vector3, target: Vector3, weapon_index: int) -> void:
+	if not is_host() or not is_online():
+		return
+	var half := Consts.ARENA_HALF_EXTENT
+	var buf := PackedByteArray()
+	buf.resize(9)
+	buf.encode_u8(0, clampi(weapon_index, 0, 255))
+	buf.encode_u16(1, NetProtocol.world_to_q(origin.x, half))
+	buf.encode_u16(3, NetProtocol.world_to_q(origin.z, half))
+	buf.encode_u16(5, NetProtocol.world_to_q(target.x, half))
+	buf.encode_u16(7, NetProtocol.world_to_q(target.z, half))
+	rpc("_s2c_shot", buf)
+
+
+@rpc("authority", "call_remote", "unreliable", Consts.CH_STATE)
+func _s2c_shot(bytes: PackedByteArray) -> void:
+	if bytes.size() < 9:
+		return
+	var half := Consts.ARENA_HALF_EXTENT
+	var widx := bytes.decode_u8(0)
+	var weapon_id: StringName = Consts.WEAPON_IDS[widx] if widx < Consts.WEAPON_IDS.size() else Consts.WEAPON_IDS[0]
+	var origin := Vector3(NetProtocol.q_to_world(bytes.decode_u16(1), half), 1.0, NetProtocol.q_to_world(bytes.decode_u16(3), half))
+	var target := Vector3(NetProtocol.q_to_world(bytes.decode_u16(5), half), 0.85, NetProtocol.q_to_world(bytes.decode_u16(7), half))
+	EventBus.shot_fired.emit(origin, target, weapon_id)
+
+
+## Host decided the squad was captured (solo down or every ET downed at once).
+func broadcast_game_over() -> void:
+	if not is_host():
+		return
+	if is_online():
+		rpc("_s2c_game_over")
+
+
+@rpc("authority", "call_remote", "reliable", Consts.CH_EVENT)
+func _s2c_game_over() -> void:
+	var arena := _run_node(&"on_game_over")
+	if arena != null:
+		arena.on_game_over()
 
 
 func _run_node(method: StringName) -> Node:

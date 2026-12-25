@@ -12,6 +12,7 @@ var spawner: HordeSpawner = null
 var wave: int = 1
 var time_left: float = 0.0
 var progress: float = 0.0
+var kills: int = 0
 
 var _archetypes: Array[EnemyArchetype] = []
 var _players: Array[Node] = []
@@ -78,6 +79,11 @@ func start_run() -> void:
 		return
 	spawner.setup(_archetypes, Game.run_rng)
 	_running = true
+
+
+## Freezes the simulation (game over / capture). Clients never simulate.
+func stop_run() -> void:
+	_running = false
 
 
 func archetype_at(index: int) -> EnemyArchetype:
@@ -155,6 +161,7 @@ func apply_damage(enemy_id: int, amount: float, by_peer: int) -> Vector3:
 	var arch := sim.damage(enemy_id, amount)
 	var hit_pos := sim.last_hit_pos
 	if arch >= 0:
+		AudioManager.play(&"hit", -10.0, 0.14)
 		_drain_deaths(by_peer)
 	return hit_pos
 
@@ -172,6 +179,8 @@ func _drain_deaths(by_peer: int) -> void:
 		var arch_index := sim.death_archetypes[i]
 		var pos := sim.death_positions[i]
 		renderer.remove_enemy(enemy_id)
+		kills += 1
+		AudioManager.play(&"kill", -10.0, 0.12)
 		NetworkManager.broadcast_horde_despawn(enemy_id, by_peer)
 		var archetype := archetype_at(arch_index)
 		if archetype == null:
@@ -214,6 +223,8 @@ func on_net_spawn(enemy_id: int, arch_index: int) -> void:
 
 func on_net_despawn(enemy_id: int) -> void:
 	renderer.remove_enemy(enemy_id)
+	kills += 1
+	AudioManager.play(&"kill", -12.0, 0.12)
 
 
 func on_net_snapshot(bytes: PackedByteArray) -> void:

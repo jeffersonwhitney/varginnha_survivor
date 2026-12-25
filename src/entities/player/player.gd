@@ -6,8 +6,13 @@ extends CharacterBody3D
 
 const SYNC_PROPERTIES := [
 	".:position", ".:rotation", ".:anim_state",
-	".:hp", ".:max_hp", ".:level", ".:xp", ".:xp_to_next",
+	".:hp", ".:max_hp", ".:level", ".:xp", ".:xp_to_next", ".:hurt_serial",
 ]
+
+const LIGHT_COLOR := Color(0.55, 1.0, 0.72)
+const LIGHT_HURT_COLOR := Color(1.0, 0.30, 0.24)
+const LIGHT_ENERGY := 1.7
+const LIGHT_RANGE := 11.0
 
 @export var gravity: float = 26.0
 @export var body_height_offset: float = 1.1
@@ -19,6 +24,8 @@ var level: int = 1
 var xp: int = 0
 var xp_to_next: int = 10
 var anim_state: int = Consts.PLAYER_ANIM_IDLE
+## Bumped by the host on every hit; every peer turns the change into a red flash.
+var hurt_serial: int = 0
 
 # ------------------------------------------------------------ identity / runtime
 var peer_id: int = 1
@@ -35,6 +42,11 @@ var _last_anim: int = -1
 var _down_timer: float = 0.0
 var _skin_material: ShaderMaterial = null
 var _accessory_nodes: Array[Node3D] = []
+var _light: OmniLight3D = null
+var _hurt_serial_seen: int = 0
+var _hurt_timer: float = 0.0
+var _hurt_applied: float = -1.0
+var _accessory_material: StandardMaterial3D = null
 
 @onready var tilt_pivot: Node3D = %TiltPivot
 @onready var skeleton: Skeleton3D = %Skeleton3D
@@ -130,73 +142,118 @@ func _find_mesh_instance() -> MeshInstance3D:
 func _apply_accessories() -> void:
 	if loadout == null or skeleton == null:
 		return
+	# Bone attachments inherit the model scale (the Meshy rig is authored ~102x
+	# larger): compensate on the item root so items keep metre dimensions.
+	var skel_scale: float = maxf(skeleton.global_transform.basis.get_scale().x, 0.0001)
 	for raw_id in loadout.accessory_ids:
 		var id := StringName(raw_id)
-		var bone := _bone_for_accessory(id)
+		var bone := AccessoryCatalog.bone_for(id)
 		if bone == &"":
 			continue
 		var attach := BoneAttachment3D.new()
 		attach.name = "Accessory_" + String(id)
-		attach.bone_name = bone
+		attach.bone_name = String(bone)
 		skeleton.add_child(attach)
-		var mesh_node := _build_accessory_mesh(id)
-		if mesh_node != null:
-			attach.add_child(mesh_node)
+		var item := _build_accessory_node(id)
+		if item != null:
+			item.scale = Vector3.ONE / skel_scale
+			attach.add_child(item)
 		_accessory_nodes.append(attach)
 
 
-func _bone_for_accessory(id: StringName) -> StringName:
-	match id:
-		&"antenna", &"visor":
-			return &"mixamorig_Head"
-		&"backpack":
-			return &"mixamorig_Spine2"
-	return &""
-
-
-func _build_accessory_mesh(id: StringName) -> MeshInstance3D:
-	var mi := MeshInstance3D.new()
+## Placeholder item geometry built from primitives (see AccessoryCatalog).
+## Bone-local metres: Head = +Y up / -Z forward, Spine2 = +Z behind the back.
+func _build_accessory_node(id: StringName) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Mesh_" + String(id)
 	match id:
 		&"antenna":
-			var cyl := CylinderMesh.new()
-			cyl.top_radius = 0.008
-			cyl.bottom_radius = 0.02
-			cyl.height = 0.34
-			mi.mesh = cyl
-			mi.position = Vector3(0.0, 0.22, 0.0)
+			_part(root, _cylinder(0.008, 0.02, 0.34), Vector3(0.0, 0.22, 0.0))
+			_part(root, _sphere(0.028), Vector3(0.0, 0.40, 0.0))
 		&"backpack":
-			var box := BoxMesh.new()
-			box.size = Vector3(0.26, 0.32, 0.16)
-			mi.mesh = box
-			mi.position = Vector3(0.0, 0.02, 0.2)
+			_part(root, _box(Vector3(0.26, 0.32, 0.16)), Vector3(0.0, 0.02, 0.2))
 		&"visor":
-			var strip := BoxMesh.new()
-			strip.size = Vector3(0.18, 0.04, 0.05)
-			mi.mesh = strip
-			mi.position = Vector3(0.0, 0.03, -0.1)
+			_part(root, _box(Vector3(0.18, 0.04, 0.05)), Vector3(0.0, 0.03, -0.1))
+		&"hat":
+			_part(root, _cylinder(0.085, 0.105, 0.17), Vector3(0.0, 0.24, 0.0))
+			_part(root, _cylinder(0.21, 0.21, 0.025), Vector3(0.0, 0.16, 0.0))
+		&"glasses":
+			_part(root, _box(Vector3(0.075, 0.06, 0.02)), Vector3(-0.062, 0.07, -0.10))
+			_part(root, _box(Vector3(0.075, 0.06, 0.02)), Vector3(0.062, 0.07, -0.10))
+			_part(root, _box(Vector3(0.05, 0.014, 0.014)), Vector3(0.0, 0.075, -0.10))
+		&"cape":
+			_part(root, _box(Vector3(0.44, 0.62, 0.03)), Vector3(0.0, -0.2, 0.24))
+		&"armor":
+			_part(root, _box(Vector3(0.34, 0.30, 0.11)), Vector3(0.0, 0.02, -0.12))
+			_part(root, _sphere(0.10), Vector3(-0.22, 0.12, 0.0))
+			_part(root, _sphere(0.10), Vector3(0.22, 0.12, 0.0))
 		_:
-			mi.free()
+			root.free()
 			return null
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = loadout.accent_color if loadout != null else Color.WHITE
-	mat.emission_enabled = true
-	mat.emission = mat.albedo_color * 0.5
-	mi.material_override = mat
+	return root
+
+
+func _part(root: Node3D, mesh: Mesh, pos: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	mi.position = pos
+	mi.material_override = _get_accessory_material()
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(mi)
 	return mi
 
 
+func _get_accessory_material() -> StandardMaterial3D:
+	if _accessory_material != null:
+		return _accessory_material
+	var mat := StandardMaterial3D.new()
+	var accent: Color = loadout.accent_color if loadout != null else Color.WHITE
+	mat.albedo_color = accent
+	mat.roughness = 0.55
+	mat.emission_enabled = true
+	mat.emission = accent * 0.5
+	_accessory_material = mat
+	return mat
+
+
+static func _box(size: Vector3) -> BoxMesh:
+	var m := BoxMesh.new()
+	m.size = size
+	return m
+
+
+static func _cylinder(top_radius: float, bottom_radius: float, height: float) -> CylinderMesh:
+	var m := CylinderMesh.new()
+	m.top_radius = top_radius
+	m.bottom_radius = bottom_radius
+	m.height = height
+	m.radial_segments = 12
+	m.rings = 1
+	return m
+
+
+static func _sphere(radius: float) -> SphereMesh:
+	var m := SphereMesh.new()
+	m.radius = radius
+	m.height = radius * 2.0
+	m.radial_segments = 10
+	m.rings = 5
+	return m
+
+
 func _setup_light() -> void:
-	# Small personal light so the ET stays readable inside the dark fog.
+	# Small personal light so the ET stays readable inside the dark fog. The
+	# green rim glow of the skin shader is untouched; only range/energy went up.
 	var light := OmniLight3D.new()
 	light.name = "EtLight"
-	light.light_color = Color(0.55, 1.0, 0.72)
-	light.light_energy = 1.25
-	light.omni_range = 7.5
-	light.omni_attenuation = 1.4
+	light.light_color = LIGHT_COLOR
+	light.light_energy = LIGHT_ENERGY
+	light.omni_range = LIGHT_RANGE
+	light.omni_attenuation = 1.25
 	light.shadow_enabled = false
 	light.position = Vector3(0.0, body_height_offset, 0.0)
 	tilt_pivot.add_child(light)
+	_light = light
 
 
 # ------------------------------------------------------------------ combat wiring
@@ -283,6 +340,31 @@ func _process(delta: float) -> void:
 		tilt_pivot.global_position = _smoothed_pos
 		tilt_pivot.rotation.y = _smoothed_yaw
 	_update_animation()
+	_update_hurt(delta)
+
+
+## Red flash on damage (all peers): the host bumps `hurt_serial`, every peer
+## turns the change into a short red tint of the skin, the rim emission and the
+## personal light. Downed (hp == 0) stays saturated red.
+func _update_hurt(delta: float) -> void:
+	if hurt_serial != _hurt_serial_seen:
+		_hurt_serial_seen = hurt_serial
+		_hurt_timer = Consts.PLAYER_HURT_FLASH_TIME
+		if is_local():
+			AudioManager.play(&"hurt", -4.0, 0.05)
+	_hurt_timer = maxf(0.0, _hurt_timer - delta)
+	var k := clampf(_hurt_timer / Consts.PLAYER_HURT_FLASH_TIME, 0.0, 1.0)
+	if hp <= 0.001:
+		k = 1.0
+	if absf(k - _hurt_applied) < 0.004:
+		return
+	_hurt_applied = k
+	if _skin_material != null:
+		_skin_material.set_shader_parameter("hurt", k)
+	if _light != null:
+		_light.light_color = LIGHT_COLOR.lerp(LIGHT_HURT_COLOR, k)
+		_light.light_energy = LIGHT_ENERGY * (1.0 + 0.9 * k)
+		_light.omni_range = LIGHT_RANGE * (1.0 + 0.2 * k)
 
 
 func _update_animation() -> void:
@@ -338,6 +420,7 @@ func take_damage(amount: float) -> void:
 		return
 	var dmg := amount * (1.0 - clampf(stats.armor, 0.0, 0.85))
 	hp = maxf(0.0, hp - dmg)
+	hurt_serial += 1
 	if hp <= 0.0:
 		_down_timer = Consts.PLAYER_DOWN_TIME
 		EventBus.player_downed.emit(peer_id, true)

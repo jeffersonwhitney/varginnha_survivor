@@ -87,7 +87,13 @@ func _process(delta: float) -> void:
 	if _elapsed >= report_time and not _reported:
 		_reported = true
 		_report()
-		get_tree().quit(0)
+		# Freeze gameplay so no new sound starts while the audio server drains,
+		# then quit (headless exits otherwise report leaked playbacks).
+		get_tree().paused = true
+		AudioManager.stop_all()
+		get_tree().create_timer(0.25, true, false, true).timeout.connect(func() -> void:
+			AudioManager.stop_all()
+			get_tree().quit(0))
 
 
 func _positions_of_players() -> Dictionary:

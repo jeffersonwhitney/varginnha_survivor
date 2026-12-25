@@ -150,6 +150,8 @@ func _sim_step(dt: float) -> void:
 			var dist := sqrt(best_d2)
 			if dist <= Consts.CRYSTAL_PICKUP_DISTANCE:
 				pl.add_xp(xp_for_kind(_kind[i]))
+				var sfx: StringName = &"crystal_blue" if _kind[i] == Consts.CRYSTAL_KIND_BLUE else &"crystal"
+				AudioManager.play(sfx, -9.0, 0.12)
 				NetworkManager.broadcast_crystal_taken(_id[i], pl.peer_id)
 				_free_render_row(_row_of[i])
 				_remove_at(i)
@@ -228,6 +230,7 @@ func on_net_taken(crystal_id: int, _by_peer: int) -> void:
 	var row: int = _row_by_id.get(crystal_id, -1)
 	if row >= 0:
 		_free_render_row(row)
+	AudioManager.play(&"crystal", -14.0, 0.15)
 
 
 # ------------------------------------------------------------------ render rows (all peers)

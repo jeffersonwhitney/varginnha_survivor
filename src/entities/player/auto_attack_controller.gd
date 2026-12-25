@@ -52,10 +52,29 @@ func _physics_process(delta: float) -> void:
 
 func _fire(weapon: WeaponDef, targets: PackedInt32Array) -> void:
 	var damage := weapon.base_damage * (1.0 + _stats().damage_mult)
+	var origin: Vector3 = _player.global_position
+	var farthest := origin
+	var farthest_d := -1.0
 	for enemy_id in targets:
 		var hit_pos: Vector3 = _horde.apply_damage(enemy_id, damage, _player.peer_id)
 		if weapon.splash_radius > 0.0:
 			_horde.apply_damage_in_radius(hit_pos, weapon.splash_radius, damage * weapon.splash_ratio, enemy_id, _player.peer_id)
+		var d := origin.distance_squared_to(hit_pos)
+		if d > farthest_d:
+			farthest_d = d
+			farthest = hit_pos
+	if farthest_d < 0.0:
+		return
+	# Cosmetic tracer: one event per trigger pull, aimed at the farthest target
+	# hit (piercing arcs draw a beam through every target). The host sees it
+	# locally; clients get the 9-byte RPC.
+	var muzzle := Vector3(origin.x, origin.y + 1.05, origin.z)
+	var flat := Vector3(farthest.x - origin.x, 0.0, farthest.z - origin.z)
+	if flat.length_squared() > 0.0001:
+		muzzle += flat.normalized() * 0.45
+	var weapon_index: int = maxi(Consts.WEAPON_IDS.find(weapon.id), 0)
+	EventBus.shot_fired.emit(muzzle, farthest, weapon.id)
+	NetworkManager.broadcast_shot(muzzle, farthest, weapon_index)
 
 
 func _stats() -> PlayerStats:

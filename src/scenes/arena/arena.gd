@@ -17,6 +17,10 @@ var _player_list: Array[Node] = []
 var _local_player: Node = null
 var _hud: Hud = null
 var _upgrade_select: UpgradeSelect = null
+var _pause_overlay: PauseOverlay = null
+var _game_over_overlay: GameOverOverlay = null
+var _fx: ProjectileFx = null
+var _game_over: bool = false
 var _positions: PackedVector3Array = PackedVector3Array()
 
 
@@ -34,12 +38,21 @@ func _ready() -> void:
 	_positions.resize(_player_list.size())
 	_sync_positions()
 	_setup_camera()
+	_setup_fx()
 	_setup_ui(cfg)
+	AudioManager.start_ambience()
 	Game.run_active = true
 
 
 func _process(_delta: float) -> void:
 	_sync_positions()
+
+
+func _physics_process(_delta: float) -> void:
+	if _game_over or not NetworkManager.is_host():
+		return
+	if _check_capture():
+		_trigger_capture()
 
 
 func _sync_positions() -> void:
@@ -80,6 +93,13 @@ func _setup_camera() -> void:
 		camera_rig.set_target(_local_player)
 
 
+func _setup_fx() -> void:
+	_fx = ProjectileFx.new()
+	_fx.name = "ProjectileFx"
+	add_child(_fx)
+	EventBus.shot_fired.connect(_fx.spawn_shot)
+
+
 func _setup_ui(cfg: MatchConfig) -> void:
 	_hud = Hud.new()
 	_hud.name = "Hud"
@@ -89,6 +109,72 @@ func _setup_ui(cfg: MatchConfig) -> void:
 	_upgrade_select = UpgradeSelect.new()
 	_upgrade_select.name = "UpgradeSelect"
 	add_child(_upgrade_select)
+
+	_pause_overlay = PauseOverlay.new()
+	_pause_overlay.name = "PauseOverlay"
+	add_child(_pause_overlay)
+
+	_game_over_overlay = GameOverOverlay.new()
+	_game_over_overlay.name = "GameOverOverlay"
+	add_child(_game_over_overlay)
+
+
+# ------------------------------------------------------------------ pause / capture
+
+func open_pause() -> void:
+	if _game_over or _pause_overlay == null:
+		return
+	_pause_overlay.open()
+
+
+## Host rule: offline a single down is the capture; online the squad is captured
+## when every ET is down at the same time (a lone down still revives).
+func _check_capture() -> bool:
+	if _player_list.is_empty():
+		return false
+	if not NetworkManager.is_online():
+		for p in _player_list:
+			if p.peer_id == NetworkManager.local_id() and p.is_downed():
+				return true
+		return false
+	if _player_list.size() < 2:
+		return _player_list[0].is_downed()
+	for p in _player_list:
+		if not p.is_downed():
+			return false
+	return true
+
+
+func _trigger_capture() -> void:
+	if _game_over:
+		return
+	_apply_game_over()
+	NetworkManager.broadcast_game_over()
+
+
+## Client side of the capture (called through NetworkManager -> arena).
+func on_game_over() -> void:
+	_apply_game_over()
+
+
+func _apply_game_over() -> void:
+	if _game_over:
+		return
+	_game_over = true
+	if _pause_overlay != null:
+		_pause_overlay.close()
+	horde.stop_run()
+	Game.run_active = false
+	NetworkManager.match_running = false
+	var stats := {
+		"wave": int(horde.wave),
+		"time": Game.run_time,
+		"kills": int(horde.kills),
+		"level": int(_local_player.level) if _local_player != null else 1,
+		"seed": Game.match_state.map_seed if Game.match_state != null else 0,
+	}
+	AudioManager.play(&"game_over", 0.0, 0.0)
+	EventBus.game_over.emit(stats)
 
 
 # ------------------------------------------------------------------ NetworkManager callbacks
@@ -135,3 +221,11 @@ func get_pickups() -> Node:
 
 func get_local_player() -> Node:
 	return _local_player
+
+
+func get_fx() -> ProjectileFx:
+	return _fx
+
+
+func is_game_over() -> bool:
+	return _game_over
