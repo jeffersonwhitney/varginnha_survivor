@@ -1,27 +1,71 @@
-# Varginha Survivor — Slice 0 (protótipo co-op em rede local)
+# Varginha Survivor — Slice 0.5 (protótipo co-op em rede local)
 
 Roguelite horde-survival isométrico 3D em Godot 4.8 (GDScript), co-op de até 5 ETs
-por ENet. Atmosfera sombria de mata noturna, horda autoritativa no host renderizada
-por `MultiMeshInstance3D` e mapa procedural determinístico por seed.
+por ENet. Mapa procedural determinístico por seed, horda autoritativa no host
+renderizada por `MultiMeshInstance3D`, ciclo dia/noite sincronizado, HUD estilo
+*survivor* (referência: render do mockup) e menu com splash-art.
 
 ## Requisitos
 
 - Godot **4.8** (testado com `Godot_v4.8-stable_win64`, Forward+, Jolt Physics, D3D12).
 - Abrir a pasta do projeto no editor (`project.godot`) e rodar com `F5`.
+- O erro "Couldn't connect to the GDScript language server (127.0.0.1:6008)" no VS Code
+  só significa que o editor Godot não está aberto no projeto: abra o editor e clique em
+  *Retry* no aviso.
 
-## Como jogar (2 a 5 instâncias no mesmo PC)
+## Como jogar
 
-1. `F5` abre o menu (HOSPEDAR / ENTRAR / PRONTO / INICIAR PARTIDA).
-2. Em uma janela: **HOSPEDAR** → **PRONTO**.
-3. Nas outras: **ENTRAR** (IP `127.0.0.1`) → **PRONTO**.
-4. O host só habilita **INICIAR PARTIDA** quando todos estão prontos.
-5. Dentro da run: `WASD` move, ataques são automáticos, `ESC` abre/fecha Settings.
+**Solo (offline):** `F5` → aba **JOGAR** → **JOGAR**. Sem rede, tudo roda em processo.
+
+**Co-op (2 a 5 instâncias no mesmo PC):**
+
+1. Em uma janela: **HOSPEDAR** → **PRONTO**.
+2. Nas outras: **ENTRAR** (IP `127.0.0.1`) → **PRONTO**.
+3. O host só habilita **INICIAR PARTIDA** quando todos estão prontos.
 
 Para abrir 5 janelas de uma vez: `Debug → Customize Run Instances… → 5` e `F5`.
-Alternativa: rodar `godot --path .` em processos separados.
 
-Controles: `move_left/right/forward/back` (W/A/S/D), `dash` (Shift, reservado),
-`interact` (E, reservado), `toggle_settings` (Esc).
+**Aba PERSONAGEM (antes do play):** nome, cor do ET (4 presets de skin) e itens
+equipáveis (antena, mochila, visor, chapéu, óculos, capa, armadura — prévia em
+primitivas, prontos para trocar por modelos reais em `Player._build_accessory_node`).
+
+## Controles e regras
+
+| Ação | Tecla | Notas |
+|---|---|---|
+| Mover | `W A S D` | relativo à câmera |
+| Dash | `Espaço` | `dash` (reservado no Slice 0) |
+| Interagir | `E` | `interact` (reservado) |
+| Pausa / ajustes | `Esc` | **offline pausa o jogo**; online só abre o menu (o host continua) |
+| Escolher carta | clique ou `1` / `2` / `3` | o level-up pausa o jogo no offline |
+
+- Ataques são automáticos; os projéteis são visíveis (traçantes, arco e orbe).
+- Levar dano pisca o ET em vermelho (skin + luz).
+- **Captura / game over:** no offline o primeiro *down* é a captura; no online a equipe
+  é capturada quando **todos** os ETs caem ao mesmo tempo (um down isolado ainda revive).
+  A tela "VOCÊ FOI CAPTURADO" mostra onda/tempo/abates/nível e oferece **JOGAR NOVAMENTE**
+  (novo seed) e **VOLTAR AO MENU**.
+
+## Câmera, luz e ciclo dia/noite
+
+- Câmera ortográfica fixa em `-50°` de pitch com zoom fechado (`ortho_size = 12`,
+  ~12 m de altura visível), seguindo o ET local.
+- `atmosphere.gd` roda um ciclo completo em 300 s (começa no fim da tarde, entra na
+  noite, amanhece e volta ao dia). A fase é derivada de `map_seed` + `Game.run_time`,
+  então host e clientes ficam sempre no mesmo horário sem tráfego extra.
+- Noite: névoa densa, luar azul, glow alto e luz verde pessoal de cada ET.
+
+## Áudio e ícones (sem binários no repositório)
+
+- `src/audio/sfx_synth.gd` sintetiza todos os SFX em `AudioStreamWAV` na hora
+  (tiro, acerto, morte, dano, cristal, level-up, onda, captura, UI, ambiente em loop).
+- Para usar um pacote real, basta soltar `assets/audio/<id>.wav` ou `.ogg`
+  (`shoot_pulse`, `hit`, `kill`, `hurt`, `crystal`, `level_up`, ...): o override é
+  detectado automaticamente e o som sintetizado deixa de ser usado.
+- `AudioManager` cria os buses `SFX` e `Ambience`, controla volumes (persistidos em
+  `user://audio.cfg`) e faz throttle por som para a horda não saturar o mixer.
+- Ícones: `tools/gen_icons.ps1` gera os 37 SVGs de `assets/ui/icons/`
+  (upgrades `upg_*`, armas `wpn_*`, UI `ui_*`, itens `item_*`).
 
 ## Testes automáticos (headless)
 
@@ -32,40 +76,45 @@ $proj = 'C:\Users\Nordil\Desktop\varginnha_survivor'
 # 1) Benchmark da horda: 250 inimigos x 600 ticks (orçamento: 2 ms por passo)
 & $g --headless --path $proj res://tests/bench_horde.tscn
 
-# 2) Smoke test de rede (2 processos): host em uma janela, cliente em outra
+# 2) Smoke do fluxo solo: menu -> JOGAR -> dano -> level-up (pausa) -> captura -> retry -> menu
+& $g --headless --path $proj res://tests/solo_smoke.tscn
+
+# 3) Smoke de rede (2 processos): host em uma janela, cliente em outra
 Start-Process $g -ArgumentList '--headless','--path',$proj,'res://tests/net_smoke.tscn','--','--role=host'
 Start-Sleep 2
 Start-Process $g -ArgumentList '--headless','--path',$proj,'res://tests/net_smoke.tscn','--','--role=client'
 ```
 
-Resultados medidos nesta máquina (Slice 0):
+Resultados medidos nesta máquina (Slice 0.5):
 
 | Teste | Resultado |
 |---|---|
-| `bench_horde` (250 inimigos, 15 Hz) | **1,62 ms/passo** (≈ 0,41 ms/frame a 60 fps) — PASS |
+| `bench_horde` (250 inimigos, 15 Hz) | **1,9–2,7 ms/passo** (varia com a carga da máquina; orçamento 2 ms) |
 | Snapshot da horda | 2006 bytes → **19,6 KB/s por cliente** a 10 Hz |
-| `net_smoke` host vs cliente | mesmo seed, 21 inimigos e 8 cristais idênticos nos dois lados |
-| Movimento replicado | posição final do ET do host idêntica nas duas instâncias |
-| Level-up | 40 XP no ET remoto → 2 ofertas → cliente escolhe → host aplica → broadcast |
-| Erros de script | 0 no host, 0 no cliente |
+| `solo_smoke` | **RESULT: OK** — 10/10 checks (menu, arena, flash de dano, pausa no level-up, FX, captura, retry, volta ao menu) |
+| `net_smoke` host vs cliente | mesmo seed, mesma contagem de inimigos e cristais nos dois lados (`RESULT: OK`, sem warnings) |
+| Level-up online | 40 XP no ET remoto → 2 ofertas → cliente escolhe → host aplica → broadcast |
 
 ## Estrutura
 
 ```
-assets/            rig do ET (anims renomeadas idle/run/jump), 23 FBX do Nature Pack, texturas, shaders
+assets/            rig do ET (anims idle/run/jump), 23 FBX do Nature Pack, texturas, shaders
+assets/ui/         icons/*.svg (gerados por tools/gen_icons.ps1), menu/splash_art.jpeg
 data/              .tres: enemies(5), weapons(3), upgrades(10), props(7), loadouts(1)
-src/core/          Consts (tuning/rede), Game e EventBus (autoloads)
-src/data/          LoadoutConfig, EnemyArchetype, UpgradeDef, WeaponDef, PropDef
+src/core/          Consts (tuning/rede), Game (estado + pausa offline) e EventBus (autoloads)
+src/audio/         SfxSynth (WAV procedural) e AudioManager (autoload de buses/vozes/volumes)
+src/data/          LoadoutConfig, AccessoryCatalog, EnemyArchetype, UpgradeDef, WeaponDef, PropDef
+src/fx/            ProjectileFx (traçantes/arco/orbe em MultiMesh aditivo)
 src/network/       NetworkManager (todos os RPCs), NetProtocol, PlayerRoster, MatchConfig, PlayerInputState
 src/entities/      player.tscn/gd, PlayerStats, AutoAttackController, isometric_camera
 src/horde/         HordeSim (arrays + grid), HordeSpawner (ondas), HordeRenderer (MultiMesh), HordeManager
 src/pickups/       CrystalPickupSystem (pooling verde/azul + ímã + XP)
-src/map/           ProceduralMapGenerator (chunks por seed), PropMeshCache, atmosphere
+src/map/           ProceduralMapGenerator (chunks por seed), PropMeshCache, atmosphere (dia/noite)
 src/progression/   XpCurve, UpgradePool
-src/ui/            hud/, upgrade_select/, menu/
+src/ui/            ui_style.gd, menu/, hud/ (cards, nameplates, minimap), upgrade_select/, pause/, game_over/
 scenes/            main/orchestrator.tscn (menu), arena/arena.tscn
-tests/             bench_horde.tscn, net_smoke.tscn
-tools/gen_data.ps1 gera os .tres base (UTF-8 sem BOM)
+tests/             bench_horde, net_smoke, solo_smoke (+ reporters)
+tools/             gen_data.ps1 (recursos .tres), gen_icons.ps1 (ícones SVG)
 ```
 
 ## Arquitetura de rede
@@ -75,22 +124,34 @@ tools/gen_data.ps1 gera os .tres base (UTF-8 sem BOM)
 | Input cliente → host | 1 | `unreliable_ordered` | 20 Hz | 5 B (`PlayerInputState`) |
 | Snapshot horda host → clientes | 2 | `unreliable` | 10 Hz | 6 B + 8 B/inimigo |
 | Snapshot cristais | 2 | `unreliable` | 5 Hz | 2 B + 7 B/cristal |
-| Estado dos ETs (5× `MultiplayerSynchronizer`) | 0 | reliable | 30 Hz | pos/rot/anim/hp/nível/xp |
-| Eventos (spawn/morte/level-up/upgrade) | 3 | `reliable` | burst | 4–32 B |
+| Traçante de disparo (cosmético) | 2 | `unreliable` | por tiro | 9 B (arma + 4 posições quantizadas) |
+| Estado dos ETs (5× `MultiplayerSynchronizer`) | 0 | reliable | 30 Hz | pos/rot/anim/hp/nível/xp/hurt_serial |
+| Eventos (spawn/morte/level-up/upgrade/captura) | 3 | `reliable` | burst | 4–32 B |
 
-- Host autoritativo: spawn, HP, dano, drops, XP, level-up, estado crítico dos ETs.
-- Clientes **não simulam** horda: só interpolam snapshots.
+- Host autoritativo: spawn, HP, dano, drops, XP, level-up, estado crítico dos ETs e a
+  decisão de captura (game over).
+- Clientes **não simulam** horda: só interpolam snapshots. O pause só existe offline
+  (`Game.set_pause_reason` ignora a pausa quando existe peer ENet).
 - `HordeSim` roda a 15 Hz em arrays `Packed*` (sem nós, sem física, sem navegação),
   com grid espacial sem alocação, separação limitada a 8 vizinhos e LOD acima de 50 m.
+- Projéteis são puramente cosméticos: `EventBus.shot_fired` alimenta o `ProjectileFx` no
+  host (local) e nos clientes (via RPC de 9 bytes); o hitscan da simulação não mudou.
 
-## Escopo do Slice 0
+## Escopo do Slice 0.5
 
-Incluído: menu host/join/ready (até 5), seed sincronizada, arena procedural determinística
-com props do Nature Pack, névoa noturna + luz por ET, 5 ETs com rig animado e loadout
-(skin por shader + acessório em `BoneAttachment3D`), horda com escalonamento por onda
-(soldado/cientista → HAZMAT → drone → APC), auto-attack hitscan, cristais com ímã/XP,
-level-up com 3 cartas, HUD tático (cards, onda/timer/barra, settings, minimapa, upgrades).
+Incluído: menu com splash-art + aba de personagem, atalho **JOGAR** solo offline, lobby
+host/join/ready (até 5), seed sincronizada, arena procedural determinística com props do
+Nature Pack, ciclo dia/noite sincronizado, câmera ortográfica em -50° com zoom fechado,
+5 ETs com rig animado (skin por shader, 7 itens em `BoneAttachment3D` e escala corrigida),
+horda com escalonamento por onda (soldado/cientista → HAZMAT → drone → APC), auto-attack
+hitscan com projéteis visíveis, flash vermelho ao levar dano, cristais com ímã/XP,
+level-up com 3 cartas (pausa offline, teclas 1/2/3), HUD estilo survivor (XP/nível, onda +
+barra da horda, abates, cards com avatar, nameplates no mundo, atalhos, build em ícones),
+pausa com mixer de áudio, tela de captura com retry/menu, pacote de SFX procedural e
+pacote de 37 ícones SVG.
 
-Fora do Slice 0 (próximas fatias): lobby 3D vivo, minimapa com direção de ameaças,
-elites/veículos como cenas completas com animação, dash, névoa radial por `FogVolume`
-com shader, modo Fases com extração, modo Endless, retarget ActorCore, SFX/VFX de disparo.
+Fora do Slice 0.5 (próximas fatias): modelos reais para chapéu/óculos/capa/armadura,
+armas visíveis nas mãos, minimapa com direção de ameaças, elites/veículos como cenas
+completas com animação, dash, névoa radial por `FogVolume`, modo Fases com extração,
+modo Endless, retarget ActorCore.
+
