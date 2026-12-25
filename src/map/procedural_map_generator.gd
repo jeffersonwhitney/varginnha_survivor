@@ -70,7 +70,7 @@ func _build_ground() -> void:
 	if tex != null:
 		mat.albedo_texture = tex
 		mat.uv1_scale = Vector3(arena_half_extent * 0.4, arena_half_extent * 0.4, 1.0)
-	mat.albedo_color = Color(0.52, 0.55, 0.50)
+	mat.albedo_color = Color(0.62, 0.66, 0.58)
 	mat.roughness = 1.0
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

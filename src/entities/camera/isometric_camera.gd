@@ -1,13 +1,13 @@
 extends Node3D
 
-## Fixed-angle orthographic camera that follows the local ET. The rig rotation
-## reuses the isometric setup validated in the legacy prototype
-## (-35.264 deg pitch / 45 deg yaw, orthographic projection).
+## Fixed-angle orthographic camera that follows the local ET. Tuned to the
+## reference render: steep "strategy" angle (-50 deg pitch) with a close zoom
+## (~12 m of world height on screen) instead of the old distant 20 m view.
 
 @export var follow_speed: float = 9.0
-@export var ortho_size: float = 20.0
+@export var ortho_size: float = 12.0
 @export var distance: float = 60.0
-@export var pitch_degrees: float = -35.264
+@export var pitch_degrees: float = -50.0
 @export var yaw_degrees: float = 45.0
 
 var _target: Node3D = null

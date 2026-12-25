@@ -26,8 +26,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var rect := Rect2(Vector2.ZERO, size)
-	draw_rect(rect, Color(0.04, 0.06, 0.08, 0.85), true)
-	draw_rect(rect, Color(0.30, 0.45, 0.38, 0.85), false, 1.0)
+	draw_rect(rect, Color(0.03, 0.045, 0.06, 0.88), true)
+	draw_rect(rect, Color(0.42, 0.95, 0.62, 0.30), false, 1.0)
+	draw_rect(rect.grow(-1.0), Color(0.10, 0.14, 0.18, 0.9), false, 1.0)
 	if _arena == null:
 		return
 
@@ -37,12 +38,12 @@ func _draw() -> void:
 	var horde: Node = _arena.get_horde()
 	if horde != null and horde.renderer != null:
 		for p in horde.renderer.get_display_positions():
-			draw_circle(_to_map(p, half, s), 1.4, Color(0.85, 0.35, 0.30, 0.80))
+			draw_circle(_to_map(p, half, s), 1.5, Color(0.92, 0.36, 0.30, 0.85))
 
 	var pickups: Node = _arena.get_pickups()
 	if pickups != null:
 		for p in pickups.get_display_positions():
-			draw_circle(_to_map(p, half, s), 1.2, Color(0.35, 0.70, 1.00, 0.85))
+			draw_circle(_to_map(p, half, s), 1.2, Color(0.30, 1.00, 0.55, 0.90))
 
 	var players: Dictionary = _arena.get_players()
 	for peer_id in players:
@@ -51,9 +52,11 @@ func _draw() -> void:
 			continue
 		var pos: Vector3 = pl.get_visual_position()
 		var color := Color(0.35, 0.95, 0.55)
+		if pl.loadout != null:
+			color = pl.loadout.accent_color
 		if peer_id == NetworkManager.local_id():
-			color = Color(0.95, 0.95, 0.95)
-		draw_circle(_to_map(pos, half, s), 3.2, color)
+			color = color.lerp(Color.WHITE, 0.55)
+		draw_circle(_to_map(pos, half, s), 3.4, color)
 
 
 func _to_map(p: Vector3, half: float, s: float) -> Vector2:
