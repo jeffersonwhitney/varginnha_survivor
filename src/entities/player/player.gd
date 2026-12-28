@@ -187,15 +187,22 @@ func _find_skeleton(root: Node) -> Skeleton3D:
 	return null
 
 
-## Stands the character on the ground: the rigged GLBs are centred on the hips
-## (feet below the origin), so translate the model up until the feet sit at y=0
-## and re-centre it on X/Z. This makes the animated legs actually visible.
+## Stands the character on the ground and centres it on X/Z.
+##
+## The bounds have to come from the SKINNED rest pose: MeshInstance3D.get_aabb()
+## only reports the raw vertex bounds, i.e. the T-pose the mesh was modelled in
+## (feet at y=-1 m, hips at the origin). The skeleton's rest pose - the idle
+## stance, whose feet already sit at y=0 - comes from `bone_rest * IBM`, so the
+## raw bounds would lift the character ~1 m into the air.
 func _normalize_model(model: Node3D) -> void:
 	var mi := _find_mesh_instance()
 	if mi == null:
 		return
 	var to_model := model.global_transform.affine_inverse() * mi.global_transform
-	var aabb: AABB = to_model * mi.get_aabb()
+	var local := _skinned_rest_aabb(mi, skeleton)
+	if local.size == Vector3.ZERO:
+		local = mi.get_aabb()  # no skin (or a degenerate mesh): raw bounds
+	var aabb: AABB = to_model * local
 	var min := aabb.position
 	var size := aabb.size
 	# Guard against a mis-exported model: a sane character is under ~4 m tall.
@@ -206,6 +213,54 @@ func _normalize_model(model: Node3D) -> void:
 			% [size.x, size.y, size.z])
 		return
 	model.position = Vector3(-(min.x + size.x * 0.5), -min.y, -(min.z + size.z * 0.5))
+
+
+## Bounds of the drawn mesh at the skeleton's rest pose, in the mesh's local
+## space (the space `MeshInstance3D.get_aabb()` reports its raw bounds in).
+## Walks every vertex through `bone_rest * bind_pose` weighted by its skin
+## weights; only runs once per spawn.
+func _skinned_rest_aabb(mi: MeshInstance3D, skel: Skeleton3D) -> AABB:
+	var mesh := mi.mesh
+	var skin := mi.skin
+	if mesh == null or skin == null:
+		return AABB()
+	var xf: Array[Transform3D] = []
+	for bi in skin.get_bind_count():
+		var bone := skin.get_bind_bone(bi)
+		if bone < 0:
+			bone = skel.find_bone(skin.get_bind_name(bi))
+		xf.append(skel.get_bone_global_rest(bone) * skin.get_bind_pose(bi)
+			if bone >= 0 else Transform3D())
+	var out := AABB()
+	var has := false
+	for s in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones = arrays[Mesh.ARRAY_BONES]
+		var weights = arrays[Mesh.ARRAY_WEIGHTS]
+		if verts.is_empty():
+			continue
+		if bones == null or weights == null or bones.size() % verts.size() != 0:
+			for v in verts:  # unskinned surface: the raw vertices are drawn
+				if has:
+					out = out.expand(v)
+				else:
+					out = AABB(v, Vector3.ZERO)
+					has = true
+			continue
+		var per := int(bones.size() / verts.size())
+		for i in verts.size():
+			var p := Vector3.ZERO
+			for k in per:
+				var w: float = weights[i * per + k]
+				if w != 0.0:
+					p += (xf[bones[i * per + k]] * verts[i]) * w
+			if has:
+				out = out.expand(p)
+			else:
+				out = AABB(p, Vector3.ZERO)
+				has = true
+	return out
 
 
 func _find_mesh_instance() -> MeshInstance3D:

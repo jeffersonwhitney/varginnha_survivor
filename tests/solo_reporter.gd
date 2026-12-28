@@ -182,18 +182,84 @@ func _step_character(label: String) -> void:
 			if c is MeshInstance3D:
 				mi = c
 				break
-	var h := -1.0
-	var py := 0.0
-	if mi != null and model != null:
-		var to_model := model.global_transform.affine_inverse() * mi.global_transform
-		var aabb: AABB = to_model * mi.get_aabb()
-		h = aabb.size.y
-		py = model.position.y
+	# Bounds as the character is DRAWN, not MeshInstance3D.get_aabb(): the latter
+	# reports the raw vertices, i.e. the T-pose the mesh was modelled in (feet at
+	# y=-1 m), while the rig's rest pose is the idle stance with the feet at y=0.
+	# Skinning is what puts the vertices there, so it is also what proves the
+	# character really stands on the floor ~2 m tall (a broken bind draws a 3.5 m
+	# smear, a wrong model offset lifts it a metre into the air).
+	var drawn := _drawn_bounds(skel, mi) if skel != null and mi != null else AABB()
+	var h := drawn.size.y
+	var feet := drawn.position.y
+	var py := model.position.y if model != null else 0.0
+	# Skinning regression (slice-0.5): pose x bind must stay a unit-scale rotation.
+	# The broken GLBs baked the 102.205 root scale into the IBM translation column,
+	# so every vertex was flung 100-150 m from its bone (giant slanted sheet) while
+	# the unskinned AABB above still looked right. Only the real skin catches it.
+	var bind_scale := -1.0
+	var bind_named := 0
+	var bind_ok := false
+	if skel != null and mi != null and mi.skin != null:
+		var skin: Skin = mi.skin
+		if skin.get_bind_count() > 0:
+			bind_scale = 0.0
+			for bi in skin.get_bind_count():
+				var bind_name: StringName = skin.get_bind_name(bi)
+				if bind_name == &"":
+					continue
+				var bone := skel.find_bone(bind_name)
+				if bone < 0:
+					continue
+				bind_named += 1
+				var pose_bind: Transform3D = skel.get_bone_global_pose(bone) * skin.get_bind_pose(bi)
+				var s: Vector3 = pose_bind.basis.get_scale()
+				bind_scale = maxf(bind_scale, maxf(s.x, maxf(s.y, s.z)))
+		bind_ok = bind_named > 0 and bind_scale > 0.9 and bind_scale < 1.1
 	var mat_ok: bool = mi != null and mi.material_override is ShaderMaterial
-	_check(label, model != null and skel != null and mi != null and mi.visible and mat_ok
-		and h > 1.5 and h < 3.0 and py > 0.1 and py < 1.2,
-		"model=%s mi=%s visible=%s mat=%s h=%.2f py=%.2f" % [
-			str(model != null), str(mi != null), str(mi != null and mi.visible), str(mat_ok), h, py])
+	_check(label, model != null and skel != null and mi != null and mi.visible and mat_ok and bind_ok
+		and h > 1.6 and h < 2.6 and absf(feet) < 0.15,
+		"model=%s mi=%s visible=%s mat=%s h=%.2f feet_y=%.2f py=%.2f bind_named=%d bind_scale=%.3f" % [
+			str(model != null), str(mi != null), str(mi != null and mi.visible), str(mat_ok), h, feet,
+			py, bind_named, bind_scale])
+
+
+## World-space bounds of a skinned mesh in the skeleton's current pose: every
+## vertex goes through `pose * bind_pose`, weighted by its skin weights.
+func _drawn_bounds(skel: Skeleton3D, mi: MeshInstance3D) -> AABB:
+	var mesh := mi.mesh
+	var skin := mi.skin
+	if mesh == null or skin == null:
+		return mi.get_aabb()
+	var xf: Array[Transform3D] = []
+	for bi in skin.get_bind_count():
+		var bone := skin.get_bind_bone(bi)
+		if bone < 0:
+			bone = skel.find_bone(skin.get_bind_name(bi))
+		xf.append(mi.global_transform * (skel.get_bone_global_pose(bone) * skin.get_bind_pose(bi))
+			if bone >= 0 else Transform3D())
+	var out := AABB()
+	var has := false
+	for s in mesh.get_surface_count():
+		var arrays := mesh.surface_get_arrays(s)
+		var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var bones = arrays[Mesh.ARRAY_BONES]
+		var weights = arrays[Mesh.ARRAY_WEIGHTS]
+		if verts.is_empty() or bones == null or weights == null \
+				or bones.size() % verts.size() != 0:
+			continue
+		var per := int(bones.size() / verts.size())
+		for i in verts.size():
+			var p := Vector3.ZERO
+			for k in per:
+				var w: float = weights[i * per + k]
+				if w != 0.0:
+					p += (xf[bones[i * per + k]] * verts[i]) * w
+			if has:
+				out = out.expand(p)
+			else:
+				out = AABB(p, Vector3.ZERO)
+				has = true
+	return out
 
 
 func _step_hit(_label: String) -> void:
